@@ -48,15 +48,18 @@ public static class SkiaFetcher
     public static string LibDir(string skiaDir, string rid) =>
         Path.Combine(skiaDir, "out", "Release-" + rid);
 
-    /// <summary>Downloads and unpacks the archive for <paramref name="rid"/> unless it is present.</summary>
+    /// <summary>
+    /// Downloads and unpacks the archive for <paramref name="rid"/> unless the unpacked tree came from the archive
+    /// that bindings/skia.lock.json names (its stamp holds that archive's SHA-256).
+    /// </summary>
     public static async Task<string> EnsureSkiaAsync(string root, string rid, Action<string> log)
     {
         var lockFile = ReadLock(root);
         var dir = SkiaDir(root, lockFile, rid);
-        var stamp = Path.Combine(dir, ".nskia-unpacked");
-        if (File.Exists(stamp)) return dir;
         if (!lockFile.Assets.TryGetValue(rid, out var asset))
             throw new InvalidOperationException($"bindings/skia.lock.json has no asset for {rid}");
+        var stamp = Path.Combine(dir, ".nskia-unpacked");
+        if (File.Exists(stamp) && File.ReadAllText(stamp).Trim() == asset.Sha256) return dir;
 
         var archive = Path.Combine(root, "external", "skia", lockFile.Tag, asset.Name);
         Directory.CreateDirectory(Path.GetDirectoryName(archive)!);

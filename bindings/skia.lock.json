@@ -4,17 +4,17 @@
   "skia": "google/skia",
   "sha": "707e33875fb45f2997a4d781128bec122fb777b4",
   "milestone": 158,
-  "version": "158.1.0",
+  "version": "158.2.0",
   "assets": {
     "linux-x64": {
       "name": "skia-m158-707e33875f-linux-x64.tar.gz",
-      "size": 48208644,
-      "sha256": "a1c5f8fcc7e4e1031b51665e3bb5158709f42817006944f47befc0b40f4d42d2"
+      "size": 48209120,
+      "sha256": "82e44d1fd56f00c3d783a6b44b76dba2b6fd4c77377e93ac476556537146bad0"
     },
     "linux-arm64": {
       "name": "skia-m158-707e33875f-linux-arm64.tar.gz",
-      "size": 47350912,
-      "sha256": "0fdffd4ba644966cbe9a6a599364aaa0a157d46342fadd2945433bb67afa572a"
+      "size": 47350943,
+      "sha256": "53883d534a55415f2cef7a1fdb91170a674dc113a2bf4b941ac4aee8c3f49cca"
     }
   }
 }
