@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="SDL3-CS" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../src/NSkia/NSkia.csproj" />
+        <None Include="Assets/**/*" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
+    <Import Project="../../build/NSkia.Native.targets" />
+
+</Project>
