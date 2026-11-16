@@ -100,7 +100,7 @@ You need the .NET 10 SDK, Docker, and the submodule `external/CppAst.NET`:
 git clone --recursive <repo>
 ./build.sh GenerateBindings       # run the generator (downloads Skia and the parse sysroot if needed)
 ./build.sh Native                 # build native/out/<host rid>/libnskia.so, then run NativeChecks
-./build.sh Native --rid linux-arm64   # on an x64 host: cross-compiles with clang (add --emulate to build under qemu)
+./build.sh Native --rid linux-arm64   # needs qemu binfmt for Docker on an x64 host
 dotnet build NSkia.slnx           # the first build also runs the generator
 ./build.sh Test                   # unit, raster golden, lifetime, allocation and layout tests
 ./test-headless.sh                # GPU goldens on Mesa llvmpipe and lavapipe
@@ -108,9 +108,7 @@ dotnet build NSkia.slnx           # the first build also runs the generator
 ```
 
 The native build runs in an Ubuntu 20.04 image with gcc-11 (`native/docker`), the toolchain of
-the Skia archives. Use `--no-docker` for a host build. On an x64 host, linux-arm64 is cross-compiled
-with clang against the arm64 gcc-11 libstdc++ and glibc 2.31 of Ubuntu 20.04, so the result has the
-same glibc baseline as a native arm64 build. Running the arm64 tests still needs arm64 hardware or qemu. Other targets:
+the Skia archives. Use `--no-docker` for a host build. Other targets:
 
 | Target | Does |
 |---|---|
