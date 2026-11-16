@@ -19,7 +19,7 @@ static class PictureFiddles
     {
         using var picture = RecordSquares(SkRect.MakeLTRB(0, 0, 256, 256));
         using var writableStream = new SkDynamicMemoryWStream();
-        // The picture has no images, so the PNG image procs of the C++ example are left unset.
+        // The picture has no images, so it needs no image procs.
         using var sProcs = new SkSerialProcs();
         picture.Serialize(writableStream, sProcs);
         using var readableStream = writableStream.DetachAsStream();
@@ -58,9 +58,9 @@ static class PictureFiddles
             c.Translate(0.5f * scale, 0.5f * scale);
             using var p = new SkPaint { AntiAlias = true, Color = SkColors.White };
             c.DrawCircle(0.0f, 0.0f, scale * 0.475f, p);
-            var rot = SkMatrix.Create();
+            var rot = new SkMatrix();
             rot.SetRotate(90.0f);
-            using var sweep = SkShaders.SweepGradient(SkPoint.Make(0, 0), 0, 360,
+            using var sweep = SkShaders.SweepGradient(SkPoint.Make(0, 0),
                 [SkColors4f.Red, SkColors4f.Yellow, SkColors4f.Green, SkColors4f.Cyan,
                  SkColors4f.Blue, SkColors4f.Magenta, SkColors4f.Red], [], SkTileMode.Clamp, localMatrix: rot);
             p.Shader = sweep;
@@ -78,7 +78,7 @@ static class PictureFiddles
             c.RestoreToCount(saveCount);
         }
         canvas.Clear(SkColors.White);
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetScale(0.25f, 0.25f);
         matrix.PreRotate(30.0f);
         using var paint = new SkPaint();
@@ -105,7 +105,7 @@ static class PictureFiddles
     {
         using var picture = RecordSquares(SkRect.MakeLTRB(0, 0, 256, 256));
         using var writableStream = new SkDynamicMemoryWStream();
-        // The picture has no images, so the PNG image procs of the C++ example are left unset.
+        // The picture has no images, so it needs no image procs.
         using var sProcs = new SkSerialProcs();
         picture.Serialize(writableStream, sProcs);
         using var readableData = writableStream.DetachAsData();

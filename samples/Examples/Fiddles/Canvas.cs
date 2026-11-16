@@ -87,7 +87,7 @@ static class CanvasFiddles
     static void Canvas_drawDrawable(SkCanvas canvas)
     {
         using var drawable = MakeDrawable();
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetTranslate(10, 10);
         canvas.DrawDrawable(drawable, matrix);
     }
@@ -309,7 +309,7 @@ static class CanvasFiddles
     {
         using var paint = new SkPaint();
         using var playback = RecordPicture(paint);
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.Reset();
         foreach (var alpha in new byte[] { 70, 140, 210 })
         {
@@ -780,7 +780,7 @@ static class CanvasFiddles
         ReadOnlySpan<SkColor4f> colors = [SkColors4f.Red, SkColors4f.Green, SkColors4f.Blue];
         ReadOnlySpan<float> pos = [0, 1f / 2, 1];
         using var paint = new SkPaint();
-        using var shader = SkShaders.SweepGradient(SkPoint.Make(256, 256), 0, 360, colors, pos, SkTileMode.Clamp);
+        using var shader = SkShaders.SweepGradient(SkPoint.Make(256, 256), colors, pos, SkTileMode.Clamp);
         paint.Shader = shader;
         canvas.DrawPaint(paint);
     }
@@ -911,7 +911,7 @@ static class CanvasFiddles
         Span<SkPoint> rectPts = [SkPoint.Make(64, 48), SkPoint.Make(192, 160)];
         using var paint = new SkPaint { AntiAlias = true, StrokeWidth = 20, StrokeJoin = SkPaint.Join.Round };
         paint.SetStyle(SkPaint.Style.Stroke);
-        var rotator = SkMatrix.Create();
+        var rotator = new SkMatrix();
         rotator.SetRotate(30, 128, 128);
         foreach (var color in new[] { SkColors.Red, SkColors.Blue, SkColors.Yellow, SkColors.Magenta })
         {
@@ -995,7 +995,7 @@ static class CanvasFiddles
         using var bluePaint = new SkPaint { Color = SkColors.Blue };
         canvas.DrawCircle(21, 21, 8, redPaint);
         canvas.DrawCircle(31, 21, 8, bluePaint);
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetScale(4, 4);
         var sampling = new SkSamplingOptions();
         using var scaler = SkImageFilters.MatrixTransform(matrix, sampling, null);
@@ -1031,7 +1031,7 @@ static class CanvasFiddles
             canvas.Translate(16, 0);
         }
         canvas.Restore();
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetScale(6, 6);
         var sampling = new SkSamplingOptions();
         using var filter = SkImageFilters.MatrixTransform(matrix, sampling, null);
@@ -1299,7 +1299,7 @@ static class CanvasFiddles
     {
         using var paint = new SkPaint();
         using var playback = RecordPicture(paint);
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.Reset();
         foreach (var alpha in new byte[] { 70, 140, 210 })
         {
@@ -1316,7 +1316,7 @@ static class CanvasFiddles
         using var font = Fiddle.Font();
         canvas.Scale(4, 6);
         canvas.DrawString("truth", 2, 10, font, paint);
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetScale(2.8f, 6);
         canvas.SetMatrix(matrix);
         canvas.DrawString("consequences", 2, 20, font, paint);
@@ -1452,7 +1452,7 @@ static class CanvasFiddles
         scalePaint.Alpha = (byte)(0x40);
         canvas.DrawCircle(21, 21, 8, redPaint);
         canvas.DrawCircle(31, 21, 8, bluePaint);
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetScale(4, 4);
         var sampling = new SkSamplingOptions();
         using var filter = SkImageFilters.MatrixTransform(matrix, sampling, null);
@@ -1593,5 +1593,47 @@ static class CanvasFiddles
         canvas.Scale(.5f, .5f);
         canvas.ClipRect(SkRect.MakeWH(100, 100));
         canvas.Clear(SkColors.Blue);
+    }
+
+    [Fiddle(256, 256)]
+    static void Canvas_drawVertices(SkCanvas canvas)
+    {
+        using var paint = new SkPaint();
+        ReadOnlySpan<SkPoint> points = [SkPoint.Make(0, 0), SkPoint.Make(250, 0), SkPoint.Make(100, 100), SkPoint.Make(0, 250)];
+        ReadOnlySpan<SkColor> colors = [SkColors.Red, SkColors.Blue, SkColors.Yellow, SkColors.Cyan];
+        using var vertices = SkVertices.MakeCopy(SkVertices.VertexMode.TriangleFan, points, [], colors);
+        canvas.DrawVertices(vertices, SkBlendMode.Dst, paint);
+    }
+
+    [Fiddle(256, 256)]
+    static void Canvas_drawVertices_2(SkCanvas canvas)
+    {
+        using var paint = new SkPaint();
+        ReadOnlySpan<SkPoint> points = [SkPoint.Make(0, 0), SkPoint.Make(250, 0), SkPoint.Make(100, 100), SkPoint.Make(0, 250)];
+        ReadOnlySpan<SkPoint> texs = [SkPoint.Make(0, 0), SkPoint.Make(0, 250), SkPoint.Make(250, 250), SkPoint.Make(250, 0)];
+        ReadOnlySpan<SkColor> colors = [SkColors.Red, SkColors.Blue, SkColors.Yellow, SkColors.Cyan];
+        Span<SkColor4f> c4 = stackalloc SkColor4f[4];
+        for (var i = 0; i < 4; i++)
+            c4[i] = SkColor4f.FromColor(colors[i]);
+        using var shader = SkShaders.LinearGradient(points[0], points[1], c4, [], SkTileMode.Clamp);
+        paint.Shader = shader;
+        using var vertices = SkVertices.MakeCopy(SkVertices.VertexMode.TriangleFan, points, texs, colors);
+        canvas.DrawVertices(vertices, SkBlendMode.Darken, paint);
+    }
+
+    [Fiddle(256, 256)]
+    static void Canvas_getContext(SkCanvas canvas)
+    {
+        if (canvas.RecordingContext is { } context)
+        {
+            if (context.AsDirectContext() != null)
+                canvas.Clear(SkColors.Red);
+            else
+                canvas.Clear(SkColors.Green);
+        }
+        else
+        {
+            canvas.Clear(SkColors.Blue);
+        }
     }
 }

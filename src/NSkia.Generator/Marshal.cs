@@ -723,6 +723,19 @@ static class Marshal
             plan.RawOmitArgs ??= plan.CParams.Select(_ => "default").ToList();
             return;
         }
+        // const T& = {} for a wrapped class: null passes a default-constructed T.
+        if (text == "{}" && type is TLRef { ConstElem: true, Elem: TClass { Class: { HasPublicDefaultCtor: true } wc } } && plan.IsWrapper && plan.RawArgs.Count == 1)
+        {
+            var cName = plan.CParams[0].Name;
+            plan.CppArg = $"({cName} ? *{cName} : {wc.CppName}{{}})";
+            plan.PubType = wc.CsFullName + "?";
+            plan.RawArgs[0] = $"{Rt}.SkObject.HandleOrNull({plan.Name})";
+            plan.CsDefault = "null";
+            plan.RawOmitArgs = ["0"];
+            return;
+        }
+        if (text is "std::nullopt" or "nullopt" && type is TTemplate { Kind: "optional" } or TLRef { Elem: TTemplate { Kind: "optional" } })
+            text = "{}";
         if (text == "{}" && type is TTemplate { Kind: "span" or "optional" or "string_view" } or TLRef { Elem: TTemplate { Kind: "span" or "optional" } })
         {
             plan.CsDefault = plan.PubType.EndsWith("?", StringComparison.Ordinal) ? "null" : "default";

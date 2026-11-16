@@ -273,7 +273,7 @@ static class ColorFiddles
             {
                 using var sweep = new SkPaint();
                 var rotate = SkMatrix.MakeAll(0, -1, 0, 1, 0, 0, 0, 0, 1);
-                using var shader = SkShaders.SweepGradient(new SkPoint(), 0, 360,
+                using var shader = SkShaders.SweepGradient(new SkPoint(),
                     [SkColors4f.Red, SkColors4f.Yellow, SkColors4f.Green, SkColors4f.Cyan,
                      SkColors4f.Blue, SkColors4f.Magenta, SkColors4f.Red], [], SkTileMode.Clamp, localMatrix: rotate);
                 sweep.Shader = shader;
@@ -297,7 +297,7 @@ static class ColorFiddles
             foreach (var v in letters)
             {
                 var bnds = new SkRect();
-                font.MeasureText(System.Text.Encoding.UTF8.GetBytes(v.Str), SkTextEncoding.UTF8, ref bnds);
+                font.MeasureText(v.Str, ref bnds);
                 const double piOver180 = Math.PI / 180;
                 var x = (float)(0.3 * scale * v.Radius * Math.Cos(piOver180 * v.Angle) - bnds.CenterX);
                 var y = (float)(0.3 * scale * v.Radius * Math.Sin(piOver180 * v.Angle) - bnds.CenterY);

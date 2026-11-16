@@ -9,7 +9,7 @@ static class MatrixFiddles
     static void Matrix_mapRectScaleTranslate(SkCanvas canvas)
     {
         using var paint = new SkPaint();
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var rect = new SkRect { Left = 100, Top = 50, Right = 150, Bottom = 180 };
         matrix.SetScale(2, .5f, rect.CenterX, rect.CenterY);
         var rotated = new SkRect();
@@ -24,7 +24,7 @@ static class MatrixFiddles
     static void Matrix_063(SkCanvas canvas)
     {
         var image = Fiddle.Image;
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var bitmapBounds = SkRect.Make(image.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix.PostScale(1, 0.5f);
@@ -35,8 +35,8 @@ static class MatrixFiddles
     [Fiddle(256, 256)]
     static void Matrix_preConcat(SkCanvas canvas)
     {
-        var matrix = SkMatrix.Create();
-        var matrix2 = SkMatrix.Create();
+        var matrix = new SkMatrix();
+        var matrix2 = new SkMatrix();
         var bitmapBounds = SkRect.Make(Fiddle.Source.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix2.SetPolyToPoly(s_perspect, bitmapBounds);
@@ -52,7 +52,7 @@ static class MatrixFiddles
         var rect = new SkRect { Left = 20, Top = 20, Right = 100, Bottom = 100 };
         canvas.DrawRect(rect, paint);
         paint.Color = SkColors.Red;
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetSinCos(.25f, .85f, rect.CenterX, rect.CenterY);
         canvas.Concat(matrix);
         canvas.DrawRect(rect, paint);
@@ -62,7 +62,7 @@ static class MatrixFiddles
     static void Matrix_mapRectToQuad(SkCanvas canvas)
     {
         using var paint = new SkPaint { AntiAlias = true };
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetRotate(60, 128, 128);
         var rect = new SkRect { Left = 50, Top = 50, Right = 150, Bottom = 150 };
         Span<SkPoint> pts = stackalloc SkPoint[4];
@@ -79,7 +79,7 @@ static class MatrixFiddles
     [Fiddle(256, 256)]
     static void Matrix_preRotate_2(SkCanvas canvas)
     {
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var bitmapBounds = SkRect.Make(Fiddle.Source.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix.PreRotate(45);
@@ -91,7 +91,7 @@ static class MatrixFiddles
     static void Matrix_mapRect_2(SkCanvas canvas)
     {
         using var paint = new SkPaint { AntiAlias = true };
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetRotate(45, 128, 128);
         var bounds = new SkRect { Left = 40, Top = 50, Right = 190, Bottom = 200 };
         matrix.MapRect(ref bounds, bounds);
@@ -105,7 +105,7 @@ static class MatrixFiddles
     [Fiddle(256, 256)]
     static void Matrix_postSkew_2(SkCanvas canvas)
     {
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var bitmapBounds = SkRect.Make(Fiddle.Source.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix.PostSkew(.5f, 0);
@@ -120,7 +120,7 @@ static class MatrixFiddles
         var rect = new SkRect { Left = 20, Top = 20, Right = 100, Bottom = 100 };
         canvas.DrawRect(rect, paint);
         paint.Color = SkColors.Red;
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetRSXform(SkRSXform.Make(.85f, .25f, rect.CenterX, rect.CenterY));
         canvas.Concat(matrix);
         canvas.Translate(-rect.CenterX, -rect.CenterY);
@@ -141,7 +141,7 @@ static class MatrixFiddles
     [Fiddle(256, 256)]
     static void Matrix_postRotate_2(SkCanvas canvas)
     {
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var bitmapBounds = SkRect.Make(Fiddle.Source.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix.PostRotate(45);
@@ -154,7 +154,7 @@ static class MatrixFiddles
     {
         using var paint = new SkPaint { AntiAlias = true };
         paint.SetStyle(SkPaint.Style.Stroke);
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetScale(2, 3);
         Span<SkPoint> radii = [new() { X = 7, Y = 7 }, new() { X = 3, Y = 3 }, new() { X = 2, Y = 2 }, new() { X = 4, Y = 0 }];
         for (var i = 0; i < 4; ++i)
@@ -171,7 +171,7 @@ static class MatrixFiddles
     static void Matrix_preRotate(SkCanvas canvas)
     {
         var image = Fiddle.Image;
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var bitmapBounds = SkRect.Make(Fiddle.Source.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix.PreRotate(45, image.Width / 2, image.Height / 2);
@@ -183,8 +183,8 @@ static class MatrixFiddles
     static void Matrix_Concat(SkCanvas canvas)
     {
         var image = Fiddle.Image;
-        var matrix = SkMatrix.Create();
-        var matrix2 = SkMatrix.Create();
+        var matrix = new SkMatrix();
+        var matrix2 = new SkMatrix();
         var bitmapBounds = SkRect.Make(image.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix2.SetPolyToPoly(s_perspect, bitmapBounds);
@@ -195,8 +195,8 @@ static class MatrixFiddles
     [Fiddle(256, 256)]
     static void Matrix_setConcat(SkCanvas canvas)
     {
-        var matrix = SkMatrix.Create();
-        var matrix2 = SkMatrix.Create();
+        var matrix = new SkMatrix();
+        var matrix2 = new SkMatrix();
         var bitmapBounds = SkRect.Make(Fiddle.Source.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix2.SetPolyToPoly(s_perspect, bitmapBounds);
@@ -210,7 +210,7 @@ static class MatrixFiddles
     {
         foreach (var perspX in new[] { -.003f, 0f, .003f, .012f })
         {
-            var matrix = SkMatrix.Create();
+            var matrix = new SkMatrix();
             matrix.SetIdentity();
             matrix.PerspX = perspX;
             canvas.Save();
@@ -224,7 +224,7 @@ static class MatrixFiddles
     [Fiddle(256, 256)]
     static void Matrix_mapPoints(SkCanvas canvas)
     {
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.Reset();
         const int count = 4;
         Span<SkPoint> src = stackalloc SkPoint[count];
@@ -250,7 +250,7 @@ static class MatrixFiddles
     [Fiddle(256, 64)]
     static void Matrix_postConcat(SkCanvas canvas)
     {
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var bitmapBounds = SkRect.Make(Fiddle.Source.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix.PostConcat(matrix);
@@ -262,7 +262,7 @@ static class MatrixFiddles
     static void Matrix_preScale(SkCanvas canvas)
     {
         var image = Fiddle.Image;
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var bitmapBounds = SkRect.Make(Fiddle.Source.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix.PreScale(.75f, 1.5f, image.Width / 2, image.Height / 2);
@@ -274,7 +274,7 @@ static class MatrixFiddles
     static void Matrix_postScale(SkCanvas canvas)
     {
         var source = Fiddle.Source;
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var bitmapBounds = SkRect.Make(source.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix.PostScale(.75f, 1.5f, source.Width / 2, source.Height / 2);
@@ -289,7 +289,7 @@ static class MatrixFiddles
         var rect = new SkRect { Left = 20, Top = 20, Right = 100, Bottom = 100 };
         for (var i = 0; i < 2; ++i)
         {
-            var matrix = SkMatrix.Create();
+            var matrix = new SkMatrix();
             if (i == 0) matrix.Reset(); else matrix.SetRotate(25, rect.CenterX, 320);
             using (new SkAutoCanvasRestore(canvas, true))
             {
@@ -315,7 +315,7 @@ static class MatrixFiddles
         var rect = new SkRect { Left = 20, Top = 20, Right = 100, Bottom = 100 };
         canvas.DrawRect(rect, paint);
         paint.Color = SkColors.Red;
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetRotate(25, rect.CenterX, rect.CenterY);
         canvas.Concat(matrix);
         canvas.DrawRect(rect, paint);
@@ -325,7 +325,7 @@ static class MatrixFiddles
     static void Matrix_mapRect(SkCanvas canvas)
     {
         using var paint = new SkPaint { AntiAlias = true };
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetRotate(45, 128, 128);
         SkRect rotatedBounds = default, bounds = new() { Left = 40, Top = 50, Right = 190, Bottom = 200 };
         matrix.MapRect(ref rotatedBounds, bounds);
@@ -343,7 +343,7 @@ static class MatrixFiddles
         var rect = new SkRect { Left = 20, Top = 20, Right = 100, Bottom = 100 };
         for (var i = 0; i < 2; ++i)
         {
-            var matrix = SkMatrix.Create();
+            var matrix = new SkMatrix();
             if (i == 0) matrix.Reset(); else matrix.SetRotate(25, rect.CenterX, 320);
             using (new SkAutoCanvasRestore(canvas, true))
             {
@@ -365,7 +365,7 @@ static class MatrixFiddles
     [Fiddle(256, 256)]
     static void Matrix_set9(SkCanvas canvas)
     {
-        var m = SkMatrix.Create();
+        var m = new SkMatrix();
         m.Set9([4, 0, 3, 0, 5, 4, 0, 0, 1]);
         canvas.Concat(m);
         canvas.DrawImage(Fiddle.Image, 0, 0);
@@ -378,7 +378,7 @@ static class MatrixFiddles
         var rect = new SkRect { Left = 20, Top = 20, Right = 100, Bottom = 100 };
         canvas.DrawRect(rect, paint);
         paint.Color = SkColors.Red;
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetSinCos(.25f, .85f);
         matrix.PostTranslate(rect.CenterX, rect.CenterY);
         canvas.Concat(matrix);
@@ -390,7 +390,7 @@ static class MatrixFiddles
     static void persp_text_2(SkCanvas canvas)
     {
         using var paint = new SkPaint();
-        var persp = SkMatrix.Create();
+        var persp = new SkMatrix();
         persp.SetAll(0.9839f, 0, 0, 0.2246f, 0.6829f, 0, 0.0002352f, -0.0003844f, 1);
         canvas.Concat(persp);
         canvas.Translate(100, 0);
@@ -404,7 +404,7 @@ static class MatrixFiddles
     {
         const double frame = 0.5;
         canvas.Clear(SkColors.White);
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetAll(2, (float)(5 * Math.Cos(6.28318548 * frame)), 0,
                       0, 2, 128,
                       0, 0, 1);
@@ -431,7 +431,7 @@ static class MatrixFiddles
     [Fiddle(256, 256)]
     static void Matrix_mapPoints_2(SkCanvas canvas)
     {
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetRotate(35, 128, 128);
         Span<SkPoint> pts = stackalloc SkPoint[4];
         matrix.MapRectToQuad(pts, new SkRect { Left = 40, Top = 70, Right = 180, Bottom = 220 });
@@ -447,7 +447,7 @@ static class MatrixFiddles
     [Fiddle(256, 256)]
     static void Matrix_postScale_2(SkCanvas canvas)
     {
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var bitmapBounds = SkRect.Make(Fiddle.Source.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix.PostScale(.75f, 1.5f);
@@ -459,7 +459,7 @@ static class MatrixFiddles
     static void Matrix_preSkew(SkCanvas canvas)
     {
         var image = Fiddle.Image;
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var bitmapBounds = SkRect.Make(image.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix.PreSkew(.5f, 0, image.Width / 2, image.Height / 2);
@@ -490,7 +490,7 @@ static class MatrixFiddles
         Debugster(src);
         canvas.Restore();
         canvas.Translate(128, 128);
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetAll(15, 0, 0, 0, 15, 0, -0.08f, 0.04f, 1);
         matrix.MapHomogeneousPoints(src, src);
         Debugster(src);
@@ -503,7 +503,7 @@ static class MatrixFiddles
         var rect = new SkRect { Left = 20, Top = 20, Right = 100, Bottom = 100 };
         canvas.DrawRect(rect, paint);
         paint.Color = SkColors.Red;
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetRotate(25);
         canvas.Translate(rect.CenterX, rect.CenterY);
         canvas.Concat(matrix);
@@ -517,7 +517,7 @@ static class MatrixFiddles
         ReadOnlySpan<SkPoint> src = [new() { X = 10, Y = 120 }, new() { X = 120, Y = 120 }, new() { X = 120, Y = 10 }, new() { X = 10, Y = 10 }];
         ReadOnlySpan<SkPoint> dst = [new() { X = 150, Y = 120 }, new() { X = 200, Y = 100 }, new() { X = 240, Y = 30 }, new() { X = 130, Y = 40 }];
         using var paint = new SkPaint { AntiAlias = true };
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetPolyToPoly(src, dst);
         canvas.DrawPoints(SkCanvas.PointMode.Polygon, src, paint);
         canvas.DrawPoints(SkCanvas.PointMode.Polygon, dst, paint);
@@ -536,7 +536,7 @@ static class MatrixFiddles
     static void Matrix_postRotate(SkCanvas canvas)
     {
         var source = Fiddle.Source;
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var bitmapBounds = SkRect.Make(source.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix.PostRotate(45, source.Width / 2, source.Height / 2);
@@ -548,7 +548,7 @@ static class MatrixFiddles
     static void Matrix_mapRect_3(SkCanvas canvas)
     {
         var rect = new SkRect { Left = 110, Top = 50, Right = 180, Bottom = 100 };
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetRotate(50, 28, 28);
         var mapped = matrix.MapRect(rect);
         using var paint = new SkPaint { AntiAlias = true };
@@ -562,7 +562,7 @@ static class MatrixFiddles
     [Fiddle(256, 256)]
     static void Matrix_preSkew_2(SkCanvas canvas)
     {
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var bitmapBounds = SkRect.Make(Fiddle.Source.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix.PreSkew(.5f, 0);
@@ -574,7 +574,7 @@ static class MatrixFiddles
     static void Matrix_postSkew(SkCanvas canvas)
     {
         var image = Fiddle.Image;
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var bitmapBounds = SkRect.Make(Fiddle.Source.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix.PostSkew(.5f, 0, image.Width / 2, image.Height / 2);
@@ -587,7 +587,7 @@ static class MatrixFiddles
     {
         foreach (var perspX in new[] { -.003f, 0f, .003f, .012f })
         {
-            var matrix = SkMatrix.Create();
+            var matrix = new SkMatrix();
             matrix.SetIdentity();
             matrix.PerspY = perspX;
             canvas.Save();
@@ -603,7 +603,7 @@ static class MatrixFiddles
     {
         using var paint = new SkPaint { AntiAlias = true };
         paint.SetStyle(SkPaint.Style.Stroke);
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.Reset();
         ReadOnlySpan<SkPoint> radii = [new() { X = 8, Y = 4 }, new() { X = 9, Y = 1 }, new() { X = 6, Y = 2 }, new() { X = 7, Y = 3 }];
         Span<SkPoint> rScaled = stackalloc SkPoint[4];
@@ -621,7 +621,7 @@ static class MatrixFiddles
     [Fiddle(256, 256)]
     static void Matrix_preScale_2(SkCanvas canvas)
     {
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var bitmapBounds = SkRect.Make(Fiddle.Source.Bounds).ToQuad();
         matrix.SetPolyToPoly(bitmapBounds, s_perspect);
         matrix.PreScale(.75f, 1.5f);

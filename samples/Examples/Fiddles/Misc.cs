@@ -146,13 +146,7 @@ static class MiscFiddles
         using var filter = SkImageFilters.Blur(10, 10, null);
         using var p = new SkPaint();
         p.ImageFilter = filter;
-        // SaveLayerRec.fBounds is not settable; the layer takes the clip bounds, which equal r.
-        using var slr = new SkCanvas.SaveLayerRec
-        {
-            Paint = p,
-            SaveLayerFlags = SkCanvas.SaveLayerFlagsSet.InitWithPrevious,
-        };
-        canvas.SaveLayer(slr);
+        canvas.SaveLayer(r, p, SkCanvas.SaveLayerFlagsSet.InitWithPrevious);
         canvas.DrawColor(0x40FFFFFF);
         canvas.Restore();
         canvas.Restore();
@@ -544,7 +538,7 @@ static class MiscFiddles
     {
         static SkMatrix SetPsMatrix(float sx, float kx, float ky, float sy, float tx, float ty, int h)
         {
-            var m = SkMatrix.I();
+            var m = new SkMatrix();
             m.SetAll(sx, -kx, -tx * sx - (ty - h) * kx, -ky, sy, (ty - h) * sy + tx * ky, 0, 0, 1);
             return m;
         }
@@ -878,23 +872,12 @@ static class MiscFiddles
     [Fiddle(256, 256)]
     static void count_verbs(SkCanvas canvas)
     {
-        // SkTextUtils::GetPath is not bound; the path is assembled from glyph outlines the same way.
         static SkPath MakePath(SkFont font)
         {
+            var path = new SkPath();
             var text = "SKIA"u8;
-            Span<ushort> glyphs = stackalloc ushort[text.Length];
-            var count = (int)font.TextToGlyphs(text, SkTextEncoding.UTF8, glyphs);
-            glyphs = glyphs[..count];
-            Span<SkPoint> positions = stackalloc SkPoint[count];
-            font.GetPos(glyphs, positions);
-            using var builder = new SkPathBuilder();
-            for (var i = 0; i < count; i++)
-            {
-                using var glyph = font.GetPath(glyphs[i]);
-                if (glyph != null)
-                    builder.AddPath(glyph, positions[i].X, positions[i].Y);
-            }
-            return builder.Detach();
+            SkTextUtils.GetPath(text, SkTextEncoding.UTF8, 0, 0, font, path);
+            return path;
         }
 
         static void CountVerbs(SkPath path, Span<int> counts)
@@ -908,7 +891,7 @@ static class MiscFiddles
             }
         }
 
-        using var typeface = Fiddle.FontManager.MatchFamilyStyle("DejaVu Sans Mono", SkFontStyle.Create());
+        using var typeface = Fiddle.FontManager.MatchFamilyStyle("DejaVu Sans Mono", new SkFontStyle());
         using var font = new SkFont(typeface ?? Fiddle.Typeface, 30);
         using var path = MakePath(font);
         Span<int> counts = stackalloc int[6];
@@ -1235,7 +1218,7 @@ static class MiscFiddles
                 continue;
             for (var j = 0; j < styleSet.Count(); ++j)
             {
-                var fontStyle = SkFontStyle.Create();
+                var fontStyle = new SkFontStyle();
                 using var style = new SkString();
                 styleSet.GetStyle(j, ref fontStyle, style);
                 var family = familyName.CStr();
@@ -1630,6 +1613,139 @@ static class MiscFiddles
         canvas.DrawRRect(rrect, p);
     }
 
+    [Fiddle(816, 464)]
+    static void SKIA_LOGO_svg(SkCanvas canvas)
+    {
+        canvas.Scale(4.0f, 4.0f);
+        var background = SkColors.White;
+        ReadOnlySpan<SkColor> rgb = [0xFFE94037, 0xFF70BF4F, 0xFF465BA6];
+        SkColor lettering = 0xFF292929;
+        ReadOnlySpan<SkColor4f> lineColors = [SkColor4f.FromColor(0x30565656), SkColor4f.FromColor(0xFF565656)];
+        using var p = new SkPaint();
+        p.AntiAlias = true;
+
+        canvas.Clear(background);
+        canvas.Scale(0.363f, 0.363f);
+
+        p.Color = rgb[1];
+        canvas.DrawRect(SkRect.MakeLTRB(326.0f, 82.25f, 343.9f, 249.2f), p);
+        p.Color = rgb[0];
+        canvas.DrawRect(SkRect.MakeLTRB(310.2f, 82.25f, 327.0f, 249.2f), p);
+        p.Color = rgb[2];
+        canvas.DrawRect(SkRect.MakeLTRB(342.9f, 82.25f, 358.87f, 249.2f), p);
+
+        p.Color = lettering;
+        canvas.DrawCircle(335.355f, 45.965f, 29.25f, p);
+
+        using var s = SkParsePath.FromSVGString("M34.63 100.63C44.38 88.57 59.87 82.86 74.88 81.2" +
+            "C97.4 78.5 120.27 83.25 140.87 92.37L127.12 127.14C113.55 121.16 99.04 115.9 83.98 116.56" +
+            "C78.86 116.75 72.88 118.54 70.71 123.69C68.62 128.43 71.52 133.68 75.58 136.27" +
+            "C91.49 146.66 110.67 151.38 125.46 163.6C132.35 169.11 137.33 176.9 139.36 185.49" +
+            "C142.55 199.14 140.94 214.31 133.13 226.17C126.23 236.96 114.82 244.16 102.75 247.89" +
+            "C87.95 252.51 72.16 252.21 56.88 250.78C45.54 249.72 34.64 246.05 24.32 241.36" +
+            "L24.25 201.1C38.23 208.15 53.37 213.15 68.98 214.75C75.42 215.25 82.17 215.63 88.31 213.27" +
+            "C92.84 211.53 96.4 206.93 95.86 201.93C95.64 196.77 91.1 193.38 87.03 190.99" +
+            "C71.96 182.67 54.94 177.66 41.5 166.57C33.19 159.73 27.51 149.8 26.1 139.11" +
+            "C24.09 125.88 25.91 111.25 34.63 100.63") ?? new SkPath();
+        canvas.DrawPath(s, p);
+
+        using var k = SkParsePath.FromSVGString("M160.82 82.85L206.05 82.85L206.05 155.15L254.83 82.84" +
+            "L304.01 82.85L251.52 157.27L303.09 249.42L252.28 249.4L219.18 185.75L206.23 193.45" +
+            "L206.05 249.42L160.82 249.42L160.82 82.85") ?? new SkPath();
+        canvas.DrawPath(k, p);
+
+        using var a = SkParsePath.FromSVGString("M426.45 218.16L480.705 218.16L489.31 249.4L538.54 249.42" +
+            "L483.56 82.18L423.43 82.17L369.13 249.42L418.5 249.47L453.75 109.83L471.77 181.28" +
+            "L430.5 181.28") ?? new SkPath();
+        canvas.DrawPath(a, p);
+
+        using var triangle = SkParsePath.FromSVGString(
+            "M362.64 257.32L335.292 293.392L307.8 257.48L362.64 257.32") ?? new SkPath();
+        canvas.DrawPath(triangle, p);
+
+        using var shader = SkShaders.LinearGradient(SkPoint.Make(160, 290), SkPoint.Make(341, 290), lineColors, [], SkTileMode.Clamp);
+        p.Shader = shader;
+        var rrect = SkRRect.Create();
+        rrect.SetRectXY(SkRect.MakeLTRB(138, 291, 341, 300), 25.0f, 5.0f);
+        canvas.DrawRRect(rrect, p);
+    }
+
+    [Fiddle(256, 256)]
+    static void draw_vertices(SkCanvas canvas)
+    {
+        using var p = new SkPaint();
+        p.AntiAlias = true;
+
+        ReadOnlySpan<SkPoint> pts = [SkPoint.Make(64, 32), SkPoint.Make(0, 224), SkPoint.Make(128, 224)];
+        ReadOnlySpan<SkColor> colors = [SkColors.Red, SkColors.Blue, SkColors.Green];
+        using (var vertices = SkVertices.MakeCopy(SkVertices.VertexMode.Triangles, pts, [], colors))
+            canvas.DrawVertices(vertices, SkBlendMode.Dst, p);
+
+        canvas.Translate(120, 0);
+
+        using var shader = Fiddle.Image.MakeShader(SkTileMode.Repeat, SkTileMode.Repeat, default);
+        p.Shader = shader;
+        ReadOnlySpan<SkPoint> texs = [SkPoint.Make(0, 0), SkPoint.Make(0, 128), SkPoint.Make(64, 256)];
+        using (var vertices = SkVertices.MakeCopy(SkVertices.VertexMode.Triangles, pts, texs, []))
+            canvas.DrawVertices(vertices, SkBlendMode.Dst, p);
+    }
+
+    [Fiddle(486, 256)]
+    static void flag_us_1792(SkCanvas canvas)
+    {
+        using var paint = new SkPaint();
+        canvas.Clear(SkColors.ColorSetARGB(0xFF, 0xFF, 0xFF, 0xFF));
+        canvas.Scale(256.0f / 3900, 256.0f / 3900);
+        paint.Color = SkColors.ColorSetARGB(0xFF, 0xB2, 0x22, 0x34);
+        for (var s = 0; s < 13; s += 2)
+            canvas.DrawIRect(SkIRect.MakeLTRB(0, s * 300, 7410, (s + 1) * 300), paint);
+        paint.Color = SkColors.ColorSetARGB(0xFF, 0x3C, 0x3B, 0x6E);
+        canvas.DrawIRect(SkIRect.MakeLTRB(0, 0, 2964, 2100), paint);
+        paint.Color = SkColors.ColorSetARGB(0xFF, 0xFF, 0xFF, 0xFF);
+        paint.AntiAlias = true;
+        using var star = SkParsePath.FromSVGString("M 0 -150 L 88 121 L -143 -46 L 143 -46 L -88 121 Z")
+            ?? new SkPath();
+        for (var i = 0; i < 13; ++i)
+        {
+            var matrix = SkMatrix.Translate(1482, 1050);
+            matrix.PreRotate((float)(360.0 / 13 * i));
+            matrix.PreTranslate(0, -785);
+            using var autoCanvasRestore = new SkAutoCanvasRestore(canvas, true);
+            canvas.Concat(matrix);
+            canvas.DrawPath(star, paint);
+        }
+    }
+
+    [Fiddle(486, 256)]
+    static void flag_us_1960(SkCanvas canvas)
+    {
+        using var paint = new SkPaint();
+        canvas.Clear(SkColors.ColorSetARGB(0xFF, 0xFF, 0xFF, 0xFF));
+        canvas.Scale(256.0f / 3900, 256.0f / 3900);
+        paint.Color = SkColors.ColorSetARGB(0xFF, 0xB2, 0x22, 0x34);
+        for (var s = 0; s < 13; s += 2)
+            canvas.DrawIRect(SkIRect.MakeLTRB(0, s * 300, 7410, (s + 1) * 300), paint);
+        paint.Color = SkColors.ColorSetARGB(0xFF, 0x3C, 0x3B, 0x6E);
+        canvas.DrawIRect(SkIRect.MakeLTRB(0, 0, 2964, 2100), paint);
+        paint.Color = SkColors.ColorSetARGB(0xFF, 0xFF, 0xFF, 0xFF);
+        paint.AntiAlias = true;
+        using var star = SkParsePath.FromSVGString(
+            "M 0 -120 L 70.5342 97.0819 L -114.127 -37.082 L 114.127 -37.0821 L -70.5342 " +
+            "97.0819 Z") ?? new SkPath();
+        for (var x = 1; x < 12; ++x)
+        {
+            for (var y = 1; y < 10; ++y)
+            {
+                if ((x + y) % 2 == 0)
+                {
+                    using var autoCanvasRestore = new SkAutoCanvasRestore(canvas, true);
+                    canvas.Translate(x * 247, y * 210);
+                    canvas.DrawPath(star, paint);
+                }
+            }
+        }
+    }
+
     [Fiddle(256, 256)]
     static void not_path_gradient(SkCanvas canvas)
     {
@@ -1658,7 +1774,7 @@ static class MiscFiddles
         ReadOnlySpan<float> pos = [0, s, s, 3 * s, 3 * s, 5 * s, 5 * s, 1];
         float cx = 128, cy = 128;
         using var paint = new SkPaint();
-        using var shader = SkShaders.SweepGradient(SkPoint.Make(cx, cy), 0, 360, colors, pos, SkTileMode.Clamp);
+        using var shader = SkShaders.SweepGradient(SkPoint.Make(cx, cy), colors, pos, SkTileMode.Clamp);
         paint.Shader = shader;
         paint.AntiAlias = true;
         canvas.DrawPaint(paint);
@@ -1674,7 +1790,7 @@ static class MiscFiddles
             colors[i] = RandOpaqueColor().ToColor4f();
         float cx = 128, cy = 128;
         using var paint = new SkPaint();
-        using var shader = SkShaders.SweepGradient(SkPoint.Make(cx, cy), 0, 360, colors, default, SkTileMode.Clamp);
+        using var shader = SkShaders.SweepGradient(SkPoint.Make(cx, cy), colors, default, SkTileMode.Clamp);
         paint.Shader = shader;
         canvas.DrawPaint(paint);
     }
@@ -1834,7 +1950,7 @@ static class MiscFiddles
         ];
         float cx = 128, cy = 128;
         using var paint = new SkPaint();
-        using var shader = SkShaders.SweepGradient(SkPoint.Make(cx, cy), 0, 360, colors, default, SkTileMode.Clamp);
+        using var shader = SkShaders.SweepGradient(SkPoint.Make(cx, cy), colors, default, SkTileMode.Clamp);
         paint.Shader = shader;
         paint.AntiAlias = true;
         canvas.DrawPaint(paint);
@@ -1944,7 +2060,7 @@ static class MiscFiddles
         ];
         float cx = 128, cy = 128;
         using var paint = new SkPaint();
-        using var shader = SkShaders.SweepGradient(SkPoint.Make(cx, cy), 0, 360, colors, default, SkTileMode.Clamp);
+        using var shader = SkShaders.SweepGradient(SkPoint.Make(cx, cy), colors, default, SkTileMode.Clamp);
         paint.Shader = shader;
         paint.AntiAlias = true;
         canvas.DrawPaint(paint);

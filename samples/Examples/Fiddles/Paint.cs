@@ -396,7 +396,7 @@ static class PaintFiddles
     static void skpaint_sweep(SkCanvas canvas)
     {
         using var paint = new SkPaint();
-        using var shader = SkShaders.SweepGradient(new SkPoint { X = 128.0f, Y = 128.0f }, 0, 360,
+        using var shader = SkShaders.SweepGradient(new SkPoint { X = 128.0f, Y = 128.0f },
             [SkColors4f.Cyan, SkColors4f.Magenta, SkColors4f.Yellow, SkColors4f.Cyan], [], SkTileMode.Clamp);
         paint.Shader = shader;
         canvas.DrawPaint(paint);
@@ -418,7 +418,7 @@ static class PaintFiddles
     static void skpaint_bitmap_shader(SkCanvas canvas)
     {
         canvas.Clear(SkColors.White);
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetScale(0.75f, 0.75f);
         matrix.PreRotate(30.0f);
         using var paint = new SkPaint();
@@ -442,7 +442,7 @@ static class PaintFiddles
     static void skpaint_line_2d_path_effect(SkCanvas canvas)
     {
         using var paint = new SkPaint { AntiAlias = true };
-        var lattice = SkMatrix.Create();
+        var lattice = new SkMatrix();
         lattice.SetScale(8.0f, 8.0f);
         lattice.PreRotate(30.0f);
         using var effect = SkLine2DPathEffect.Make(0.0f, lattice);

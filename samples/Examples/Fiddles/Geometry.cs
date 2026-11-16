@@ -71,7 +71,7 @@ static class GeometryFiddles
         Debugster(src);
         canvas.Restore();
         canvas.Translate(128, 128);
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetAll(15, 0, 0, 0, 15, 0, -0.08f, 0.04f, 1);
         matrix.MapHomogeneousPoints(src, src);
         Debugster(src);
@@ -188,7 +188,7 @@ static class GeometryFiddles
         const string text = "Skia";
 
         var bounds = new SkRect();
-        font.MeasureText("Skia"u8, SkTextEncoding.UTF8, ref bounds);
+        font.MeasureText(text, ref bounds);
 
         canvas.DrawRect(bounds.MakeOffset(x, y), paint);
 
@@ -713,7 +713,7 @@ static class GeometryFiddles
         using var paint = new SkPaint();
         paint.AntiAlias = true;
         paint.SetStyle(SkPaint.Style.Stroke);
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         var center = P(128, 103);
         matrix.SetScale(2, .5f, center.X, center.Y);
         matrix.PostRotate(45, center.X, center.Y);

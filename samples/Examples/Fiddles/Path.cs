@@ -231,7 +231,7 @@ static class PathFiddles
         using var path = SkPath.Oval(R(20, 20, 200, 120), SkPathDirection.CW, 1);
         for (int i = 0; i < 6; i++)
         {
-            var matrix = SkMatrix.Create();
+            var matrix = new SkMatrix();
             matrix.Reset();
             matrix.PerspX = i / 400.0f;
             dest.AddPath(path, matrix);
@@ -658,7 +658,7 @@ static class PathFiddles
         rr.SetRectRadii(R(10, 10, 110, 110), radii);
 
         using var path = new SkPathBuilder();
-        var rotate90 = SkMatrix.Create();
+        var rotate90 = new SkMatrix();
         rotate90.SetRotate(90, 128, 128);
         for (int i = 0; i < 4; ++i)
         {
@@ -800,7 +800,7 @@ static class PathFiddles
         paint.SetStyle(SkPaint.Style.Stroke);
         for (int i = 0; i < 10; i++)
         {
-            var matrix = SkMatrix.Create();
+            var matrix = new SkMatrix();
             matrix.SetRotate(36 * i, 100, 100);
             using var path = pattern.MakeTransform(matrix);
             canvas.DrawPath(path, paint);
@@ -1096,7 +1096,7 @@ static class PathFiddles
         SkPoint[] radii = [P(50, 50), P(0, 0), P(0, 0), P(50, 50)];
         rrect.SetRectRadii(R(10, 10, 110, 110), radii);
         using var path = new SkPathBuilder();
-        var rotate90 = SkMatrix.Create();
+        var rotate90 = new SkMatrix();
         rotate90.SetRotate(90, 128, 128);
         for (int i = 0; i < 4; ++i)
         {
@@ -1526,7 +1526,7 @@ static class PathFiddles
         {
             AddPoly(sides, sides, path);
         }
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetScale(10, 10, -10, -10);
         path.Transform(matrix);
         using var paint = new SkPaint();
@@ -1813,7 +1813,7 @@ static class PathFiddles
         paint.SetStyle(SkPaint.Style.Stroke);
         for (int i = 0; i < 10; i++)
         {
-            var matrix = SkMatrix.Create();
+            var matrix = new SkMatrix();
             matrix.SetRotate(36, 100, 100);
             path = path.MakeTransform(matrix);
             canvas.DrawPath(path, paint);
@@ -2120,5 +2120,26 @@ static class PathFiddles
         p.StrokeWidth = 10;
         p.Color = SkColors.Black;
         canvas.DrawPoints(SkCanvas.PointMode.Points, pts, p);
+    }
+
+    [Fiddle(256, 256)]
+    static void SkParsePath_FromSVGString(SkCanvas canvas)
+    {
+        const string pathString =
+            "M 243 128 " +
+            "L 24 178 " +
+            "L 200 38 " +
+            "L 102 240 " +
+            "L 102 16 " +
+            "L 200 218 " +
+            "L 24 78 " +
+            "Z";
+        using var path = SkParsePath.FromSVGString(pathString) ?? new SkPath();
+        using var paint = new SkPaint();
+        paint.AntiAlias = true;
+        paint.SetStyle(SkPaint.Style.Stroke);
+        paint.StrokeCap = SkPaint.Cap.Round;
+        paint.StrokeWidth = 2;
+        canvas.DrawPath(path, paint);
     }
 }

@@ -143,7 +143,7 @@ static unsafe class ImageFiddles
     [Fiddle(256, 256)]
     static void Image_makeShader(SkCanvas canvas)
     {
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetRotate(45);
         using var paint = new SkPaint();
         var sampling = new SkSamplingOptions();
@@ -227,7 +227,7 @@ static unsafe class ImageFiddles
     [Fiddle(256, 256)]
     static void Image_makeShader_2(SkCanvas canvas)
     {
-        var matrix = SkMatrix.Create();
+        var matrix = new SkMatrix();
         matrix.SetRotate(45);
         matrix.PostTranslate(125, 30);
         using var paint = new SkPaint();

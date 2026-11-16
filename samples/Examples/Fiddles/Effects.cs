@@ -13,9 +13,9 @@ static class EffectsFiddles
             var white = new SkColor4f { R = 1, G = 1, B = 1, A = 1 };
             using var rad = SkShaders.RadialGradient(SkPoint.Make(128, 128), 128,
                 [white, white, white with { A = 0 }], [], SkTileMode.Clamp);
-            var rotMtx = SkMatrix.Create();
+            var rotMtx = new SkMatrix();
             rotMtx.SetRotate(-90, 128, 128);
-            using var sweep = SkShaders.SweepGradient(SkPoint.Make(128, 128), 0, 360,
+            using var sweep = SkShaders.SweepGradient(SkPoint.Make(128, 128),
                 [SkColors4f.Magenta, SkColors4f.Red, SkColors4f.Yellow, SkColors4f.Green, SkColors4f.Cyan, SkColors4f.Blue, SkColors4f.Magenta],
                 [], SkTileMode.Clamp, localMatrix: rotMtx);
             using var comp = SkShaders.Blend(SkBlendMode.Modulate, rad, sweep);
@@ -316,12 +316,6 @@ static class EffectsFiddles
         return result.Effect ?? throw new InvalidOperationException(result.ErrorText);
     }
 
-    static void SetUniform<T>(SkRuntimeEffect effect, Span<byte> uniforms, string name, ReadOnlySpan<T> value) where T : unmanaged
-    {
-        using var uniform = effect.FindUniform(name) ?? throw new ArgumentException(name);
-        MemoryMarshal.AsBytes(value).CopyTo(uniforms[(int)uniform.Offset..]);
-    }
-
     [Fiddle(128, 128)]
     static void SkSL_EvaluatingTwoShaders(SkCanvas canvas)
     {
@@ -402,21 +396,22 @@ static class EffectsFiddles
               return saturate(dot(n, l)).xxx1;
             }
             """);
+        using var builder = new SkRuntimeEffectBuilder(litEffect);
         using var paint = new SkPaint();
-        var sampling = new SkSamplingOptions();
-        // Children are passed to MakeShader; SkRuntimeShaderBuilder's child assignment is not bound.
-        using (var normals = normalImage.MakeShader(SkTileMode.Clamp, SkTileMode.Clamp, sampling))
-        using (var lit = litEffect.MakeShader(null, [normals!]))
+        using (var normals = normalImage.MakeShader(default))
+            builder.SetChild("normals", normals);
+        using (var lit = builder.MakeShader())
             paint.Shader = lit;
         canvas.DrawRect(SkRect.MakeLTRB(0, 0, 128, 128), paint);
-        using var rec2020 = SkColorSpace.MakeCICP(SkNamedPrimaries.CicpId.Rec2020, SkNamedTransferFn.CicpId.IEC61966_2_1);
+        using var rec2020 = SkColorSpace.MakeRGB(SkNamedTransferFn.SRGB, SkNamedGamut.Rec2020);
         var info = SkImageInfo.Make(128, 128, SkColorType.RGBA_F16, SkAlphaType.Premul, rec2020);
         using var surface = SkSurfaces.Raster(info)!;
         surface.Canvas.DrawPaint(paint);
         using (var snapshot = surface.MakeImageSnapshot())
             canvas.DrawImage(snapshot, 128, 0);
-        using (var normals = normalImage.MakeRawShader(SkTileMode.Clamp, SkTileMode.Clamp, sampling))
-        using (var lit = litEffect.MakeShader(null, [normals!]))
+        using (var normals = normalImage.MakeRawShader(default))
+            builder.SetChild("normals", normals);
+        using (var lit = builder.MakeShader())
             paint.Shader = lit;
         surface.Canvas.DrawPaint(paint);
         using (var snapshot = surface.MakeImageSnapshot())
@@ -497,18 +492,15 @@ static class EffectsFiddles
               return C.rgb1;
             }
             """);
-        // Uniforms are written into an SkData; SkRuntimeShaderBuilder's uniform assignment is not bound.
-        var uniforms = new byte[(int)litEffect.UniformSize];
-        SetUniform<float>(litEffect, uniforms, "surfaceColor", [0.8f, 0.8f, 0.8f]);
+        using var builder = new SkRuntimeEffectBuilder(litEffect);
+        builder.SetUniform("surfaceColor", new SkV3 { X = 0.8f, Y = 0.8f, Z = 0.8f });
         using var paint = new SkPaint();
-        SetUniform<int>(litEffect, uniforms, "doLinearLighting", [0]);
-        using (var data = SkData.MakeWithCopy(uniforms))
-        using (var shader = litEffect.MakeShader(data, []))
+        builder.SetUniform("doLinearLighting", 0);
+        using (var shader = builder.MakeShader())
             paint.Shader = shader;
         canvas.DrawRect(SkRect.MakeLTRB(0, 0, 128, 128), paint);
-        SetUniform<int>(litEffect, uniforms, "doLinearLighting", [1]);
-        using (var data = SkData.MakeWithCopy(uniforms))
-        using (var shader = litEffect.MakeShader(data, []))
+        builder.SetUniform("doLinearLighting", 1);
+        using (var shader = builder.MakeShader())
             paint.Shader = shader;
         canvas.Translate(128, 0);
         canvas.DrawRect(SkRect.MakeLTRB(0, 0, 128, 128), paint);
@@ -555,7 +547,7 @@ static class EffectsFiddles
     [Fiddle(128, 64)]
     static void SkSL_Uniforms(SkCanvas canvas)
     {
-        using var rec2020 = SkColorSpace.MakeCICP(SkNamedPrimaries.CicpId.Rec2020, SkNamedTransferFn.CicpId.Linear);
+        using var rec2020 = SkColorSpace.MakeRGB(SkNamedTransferFn.Linear, SkNamedGamut.Rec2020);
         var info = SkImageInfo.Make(128, 64, SkColorType.RGBA_F16, SkAlphaType.Premul, rec2020);
         using var surface = SkSurfaces.Raster(info)!;
         const string sksl = """
@@ -567,12 +559,10 @@ static class EffectsFiddles
                 }
             """;
         using var effect = MakeShaderEffect(sksl);
-        // Uniforms are written into an SkData; SkRuntimeShaderBuilder's uniform assignment is not bound.
-        var uniforms = new byte[(int)effect.UniformSize];
-        SetUniform<float>(effect, uniforms, "not_a_color", [1, 0, 0, 1]);
-        SetUniform<float>(effect, uniforms, "color", [1, 0, 0, 1]);
-        using var data = SkData.MakeWithCopy(uniforms);
-        using var shader = effect.MakeShader(data, []);
+        using var builder = new SkRuntimeEffectBuilder(effect);
+        builder.SetUniform("not_a_color", new SkV4 { X = 1, Y = 0, Z = 0, W = 1 });
+        builder.SetUniform("color", new SkV4 { X = 1, Y = 0, Z = 0, W = 1 });
+        using var shader = builder.MakeShader();
         using var paint = new SkPaint { Shader = shader };
         surface.Canvas.DrawPaint(paint);
         using var snapshot = surface.MakeImageSnapshot();
@@ -622,7 +612,7 @@ static class EffectsFiddles
     [Fiddle(512, 256)]
     static void SkSL_ColorSpaces(SkCanvas canvas)
     {
-        using var rec2020 = SkColorSpace.MakeCICP(SkNamedPrimaries.CicpId.Rec2020, SkNamedTransferFn.CicpId.IEC61966_2_1);
+        using var rec2020 = SkColorSpace.MakeRGB(SkNamedTransferFn.SRGB, SkNamedGamut.Rec2020);
         canvas.DrawImage(Fiddle.Image, 0, 0);
         using var reinterpreted = Fiddle.Image.ReinterpretColorSpace(rec2020);
         canvas.DrawImage(reinterpreted, 256, 0);
