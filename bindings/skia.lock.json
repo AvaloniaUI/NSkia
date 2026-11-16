@@ -1,75 +1,75 @@
 {
   "repository": "AvaloniaUI/skia-builder",
-  "tag": "m158-707e33875f",
+  "tag": "m158-f83bef670a",
   "skia": "google/skia",
-  "sha": "707e33875fb45f2997a4d781128bec122fb777b4",
+  "sha": "f83bef670ab0e9f2b65eac2fcd45959048321e9f",
   "milestone": 158,
-  "version": "158.2.0",
+  "version": "158.3.0",
   "assets": {
     "linux-x64": {
-      "name": "skia-m158-707e33875f-linux-x64.tar.gz",
-      "size": 48209120,
-      "sha256": "82e44d1fd56f00c3d783a6b44b76dba2b6fd4c77377e93ac476556537146bad0"
+      "name": "skia-m158-f83bef670a-linux-x64.tar.gz",
+      "size": 48244404,
+      "sha256": "30e6190059c39234c1d47ddd816c5f4e5596e1777842500d194ac1cdbac33e4c"
     },
     "linux-arm64": {
-      "name": "skia-m158-707e33875f-linux-arm64.tar.gz",
-      "size": 47350943,
-      "sha256": "53883d534a55415f2cef7a1fdb91170a674dc113a2bf4b941ac4aee8c3f49cca"
+      "name": "skia-m158-f83bef670a-linux-arm64.tar.gz",
+      "size": 47404771,
+      "sha256": "2f343939a8664ef3896fd74fb2f5f8166bdb5a51cbfa52749b11d89599166eac"
     },
     "win-x64": {
-      "name": "skia-m158-707e33875f-windows-x64.tar.gz",
-      "size": 209569966,
-      "sha256": "d3d4de4a987b62d36a5fae60cbfc577333848174b9f4bd4700466d73860c7e81"
+      "name": "skia-m158-f83bef670a-windows-x64.tar.gz",
+      "size": 214245713,
+      "sha256": "3086c281b939cbfe9d2965fa6459d6c671a8c9a1a3f64de732f2b3b501f7b728"
     },
     "win-arm64": {
-      "name": "skia-m158-707e33875f-windows-arm64.tar.gz",
-      "size": 201749283,
-      "sha256": "1c2051654ccea9a3f547eed2a8112775cb2631ea0180ff8009f925cfb9e5d983"
+      "name": "skia-m158-f83bef670a-windows-arm64.tar.gz",
+      "size": 206428013,
+      "sha256": "53db9417b4b17662d295fe6cf41a5f14f36e48fca62acae848843e3ab09fde73"
     },
     "osx-x64": {
-      "name": "skia-m158-707e33875f-macos-x64.tar.gz",
-      "size": 41926325,
-      "sha256": "e289e02820835d2cef2a397252fef03fb5fbf36435847e0972cbf2a1f9a084a9"
+      "name": "skia-m158-f83bef670a-macos-x64.tar.gz",
+      "size": 41976123,
+      "sha256": "5798a6d8c84dc1386b5b863a6070283c620ff037f14fae30a6c590fb44b71152"
     },
     "osx-arm64": {
-      "name": "skia-m158-707e33875f-macos-arm64.tar.gz",
-      "size": 39879980,
-      "sha256": "298194750561af124d14ad1d13c358689c59e7ec252d1968f5b370435f60f2c5"
+      "name": "skia-m158-f83bef670a-macos-arm64.tar.gz",
+      "size": 39918742,
+      "sha256": "5d9253aba88972eefed8000efe50c284b2e62e32bad0a0035753d3aa2f353fef"
     },
     "android-arm64": {
-      "name": "skia-m158-707e33875f-android-arm64.tar.gz",
-      "size": 45329420,
-      "sha256": "3a534ab424e493585c3446456db7a7b4a2226fb26075be170e3e06adddc3c9ff"
+      "name": "skia-m158-f83bef670a-android-arm64.tar.gz",
+      "size": 45378072,
+      "sha256": "94b0179673effa15df720c9e7e8831d66726ce162c47f6dba1c25bb81ffe7ae7"
     },
     "android-x64": {
-      "name": "skia-m158-707e33875f-android-x64.tar.gz",
-      "size": 45171360,
-      "sha256": "80efc4ea6ab3e18c902ced5632375b17b5d259eabf697d87d2d2ac41ef09099e"
+      "name": "skia-m158-f83bef670a-android-x64.tar.gz",
+      "size": 45219388,
+      "sha256": "d736ff93e73cf3aa856b45ab4aae8737d1ec73beb12c054ad6450822603b2f2c"
     },
     "ios": {
-      "name": "skia-m158-707e33875f-ios.tar.gz",
-      "size": 93512935,
-      "sha256": "f1a2e2494de4c277ee50171fc4c298ad5912ffb0959d8617c6e3070489dc6d8f"
+      "name": "skia-m158-f83bef670a-ios.tar.gz",
+      "size": 93570906,
+      "sha256": "cbefd6cb67fdf9f198d8c601264355b17c28cfebf66940cad968f16eec4cb4c1"
     },
     "tvos": {
-      "name": "skia-m158-707e33875f-tvos.tar.gz",
-      "size": 93518242,
-      "sha256": "7b6150a57bb20f986fa5d3107d03d9f29f77ce4fe88e5ea8a4d17634e237be16"
+      "name": "skia-m158-f83bef670a-tvos.tar.gz",
+      "size": 93574298,
+      "sha256": "0237d2692eda442a647e37c29af44f1ef2a19737ecdd2a80d0b2ad0612f7c468"
     },
     "maccatalyst": {
-      "name": "skia-m158-707e33875f-maccatalyst.tar.gz",
-      "size": 66000278,
-      "sha256": "570162c27c59f0c61cac57f5d4494125167245517547b37194c960558d585221"
+      "name": "skia-m158-f83bef670a-maccatalyst.tar.gz",
+      "size": 66052587,
+      "sha256": "397c10014a3e5f66f255ca31121854cb202daf6a6a9196aa9b882b31faf1705c"
     },
     "browser-wasm-emscripten-3.1.56": {
-      "name": "skia-m158-707e33875f-wasm-emscripten-3.1.56.tar.gz",
-      "size": 28884839,
-      "sha256": "57fe46f7e75480389d347658e9d207edd107d5858f133984ef679101674241d6"
+      "name": "skia-m158-f83bef670a-wasm-emscripten-3.1.56.tar.gz",
+      "size": 28929405,
+      "sha256": "f5079300c018a07d32bae28ff8f18e2801642a256f35dbf48d343b0e8979aa9c"
     },
     "browser-wasm-emscripten-6.0.3": {
-      "name": "skia-m158-707e33875f-wasm-emscripten-6.0.3.tar.gz",
-      "size": 28573568,
-      "sha256": "34d7508e1399f9a541a6cdbe51e5c4ba79bad5c48baeba4ff495fe5701dc10da"
+      "name": "skia-m158-f83bef670a-wasm-emscripten-6.0.3.tar.gz",
+      "size": 28613533,
+      "sha256": "722761ad16acc777738080a919229f203ca33a48caca68cfbfac1dfd34959079"
     }
   }
 }

@@ -136,14 +136,19 @@ partial class Build
         return NativeFiles(target).Select(f => ((string)(dir / f), $"runtimes/{target}/native/{f}"));
     }
 
-    /// <summary>THIRD-PARTY-NOTICES.txt from the licenses/ directories of the targets' Skia archives.</summary>
+    /// <summary>
+    /// THIRD-PARTY-NOTICES.txt from the licenses/ that the native builds copy from their Skia archives, or from the
+    /// archives themselves.
+    /// </summary>
     AbsolutePath WriteNotices(AbsolutePath dir, string[] targets)
     {
         var lockFile = SkiaFetcher.ReadLock(RootDirectory);
         var licenses = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var target in targets)
         {
-            var root = (AbsolutePath)SkiaFetcher.SkiaDir(RootDirectory, lockFile, target) / "licenses";
+            var root = NativeOutDir(target) / "licenses";
+            if (!root.DirectoryExists())
+                root = (AbsolutePath)SkiaFetcher.EnsureSkiaAsync(RootDirectory, target, LogInfo).GetAwaiter().GetResult() / "licenses";
             if (!root.DirectoryExists())
             {
                 if (!AllowMissingNatives) throw new Exception($"{root} does not exist: the Skia archive of {target} has no license files");

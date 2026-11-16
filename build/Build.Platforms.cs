@@ -64,7 +64,15 @@ partial class Build
         else if (target.StartsWith("win-")) BuildWindows(target, skia, outDir);
         else if (target.StartsWith("osx-")) BuildMac(target, skia, outDir);
         else BuildAppleMobile(target, skia, outDir);
+        CopyLicenses(skia, outDir);
         CheckNativeTarget(target);
+    }
+
+    /// <summary>The archive's licenses/ go with the native library, for the package's third-party notices.</summary>
+    static void CopyLicenses(string skia, AbsolutePath outDir)
+    {
+        var licenses = Path.Combine(skia, "licenses");
+        if (Directory.Exists(licenses)) ((AbsolutePath)licenses).Copy(outDir / "licenses", ExistsPolicy.MergeAndOverwrite);
     }
 
     // ------------------------------------------------------------------ CMake

@@ -91,6 +91,7 @@ partial class Build
                 args.AddRange(cmakeArgs);
                 SkiaFetcher.Run("docker", args, LogInfo);
             }
+            CopyLicenses(skia, NativeOutDir(rid));
             CheckNative(rid);
         });
 
