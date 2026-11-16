@@ -24,7 +24,7 @@ namespace NSkia.Gpu.Ganesh
     {
         /// <summary>
         /// Builds a GL interface from a GetProc (from SDL, EGL or GLX): <c>GrGLMakeAssembledInterface</c>.
-        /// NSkia never loads libGL itself (spec section 4.6).
+        /// NSkia never loads libGL itself.
         /// </summary>
         public static GrGLInterface? Create(Func<string, nint> getProc)
         {
@@ -47,7 +47,7 @@ namespace NSkia.Gpu.Vulkan
         /// <summary>
         /// Makes a backend context for Ganesh or Graphite. <paramref name="getInstanceProcAddr"/> and
         /// <paramref name="getDeviceProcAddr"/> are <c>vkGetInstanceProcAddr</c> and <c>vkGetDeviceProcAddr</c>; the
-        /// Vulkan handles map to nint. NSkia does not bind Vulkan itself (spec section 9).
+        /// Vulkan handles map to nint. NSkia does not bind Vulkan itself.
         /// </summary>
         public static VulkanBackendContext Create(nint instance, nint physicalDevice, nint device, nint queue, uint graphicsQueueIndex,
             nint getInstanceProcAddr, nint getDeviceProcAddr, uint maxApiVersion = 0x00403000)

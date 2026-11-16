@@ -1,6 +1,6 @@
 name: Verify defines
 
-# Runs when the pinned Skia release or the defines change (spec section 2.1).
+# Runs when the pinned Skia release or the defines change.
 on:
   push:
     paths:

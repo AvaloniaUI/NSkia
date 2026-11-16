@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace NSkia.Runtime;
 
 /// <summary>
-/// Deferred release of objects that may hold GPU resources (spec section 7.4). Finalizers push
+/// Deferred release of objects that may hold GPU resources. Finalizers push
 /// (handle, release function) pairs; the GPU thread drains them in GrDirectContext.Flush/Submit,
 /// graphite Context.InsertRecording/Submit, or by calling <see cref="Drain"/>.
 /// <para>

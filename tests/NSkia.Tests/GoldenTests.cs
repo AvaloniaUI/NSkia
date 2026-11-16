@@ -1,6 +1,6 @@
 namespace NSkia.Tests;
 
-/// <summary>Raster goldens (spec section 11): each scene drawn to a raster surface and compared with tests/goldens.</summary>
+/// <summary>Raster goldens: each scene drawn to a raster surface and compared with tests/goldens.</summary>
 public class GoldenTests
 {
     [Theory]

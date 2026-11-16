@@ -97,7 +97,7 @@ static partial class GeneratorProgram
         return 0;
     }
 
-    /// <summary>A generated test that compares Unsafe.SizeOf with the parsed size of every blittable struct (spec section 11).</summary>
+    /// <summary>A generated test that compares Unsafe.SizeOf with the parsed size of every blittable struct.</summary>
     static string LayoutTests(ModelRegistry registry)
     {
         var sb = new StringBuilder();

@@ -218,7 +218,7 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
 
         if (c.Kind == ClassKind.Interned)
         {
-            sb.AppendLine($"{i}/// <summary>Returns the shared wrapper for a native pointer that carries one reference (section 7.5).</summary>");
+            sb.AppendLine($"{i}/// <summary>Returns the shared wrapper for a native pointer that carries one reference.</summary>");
             sb.AppendLine($"{i}public static {internNew}{n}? Intern(nint handle) => {Rt}.InternTable<{n}>.Intern(handle, &CreateOwned, &ReleaseNative);");
             sb.AppendLine($"{i}static {n} CreateOwned(nint handle) => new {n}(handle, true, null);");
             sb.AppendLine($"{i}/// <inheritdoc/>");

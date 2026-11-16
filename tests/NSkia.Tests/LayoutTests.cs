@@ -1,6 +1,6 @@
 namespace NSkia.Tests;
 
-/// <summary>Compares the C# size of every blittable struct with the size from the generator's parse (spec section 11).</summary>
+/// <summary>Compares the C# size of every blittable struct with the size from the generator's parse.</summary>
 public partial class LayoutTests
 {
     [Theory]

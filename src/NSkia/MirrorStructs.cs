@@ -45,7 +45,7 @@ namespace NSkia
 
     /// <summary>
     /// Color type, alpha type and color space (<c>SkColorInfo</c>). A mirror struct: it is built on the stack and
-    /// passed to native code through <see cref="SkColorInfoTwin"/>, so it allocates nothing (spec section 5.2).
+    /// passed to native code through <see cref="SkColorInfoTwin"/>, so it allocates nothing.
     /// </summary>
     public readonly partial struct SkColorInfo : IEquatable<SkColorInfo>
     {
@@ -113,7 +113,7 @@ namespace NSkia
     }
 
     /// <summary>
-    /// Dimensions and color information of pixels (<c>SkImageInfo</c>). A mirror struct (spec section 5.2): the
+    /// Dimensions and color information of pixels (<c>SkImageInfo</c>). A mirror struct: the
     /// trivial members are ported to C#, the rest call thunks that take the native twin.
     /// </summary>
     public readonly partial struct SkImageInfo : IEquatable<SkImageInfo>
@@ -226,7 +226,7 @@ namespace NSkia
     }
 
     /// <summary>
-    /// Pixel address, row size and image information (<c>SkPixmap</c>). A mirror struct (spec section 5.2). The
+    /// Pixel address, row size and image information (<c>SkPixmap</c>). A mirror struct. The
     /// pixels are owned elsewhere; keep their owner alive while you use the pixmap.
     /// </summary>
     public readonly unsafe partial struct SkPixmap

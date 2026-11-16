@@ -13,7 +13,7 @@ namespace NSkia.Gpu.Ganesh
             }
         }
 
-        /// <summary>Drains the release queue before the context goes away (spec section 7.4).</summary>
+        /// <summary>Drains the release queue before the context goes away.</summary>
         protected override void OnDisposing() => ReleaseQueue.Drain();
     }
 }
@@ -31,7 +31,7 @@ namespace NSkia.Gpu.Graphite
             }
         }
 
-        /// <summary>Drains the release queue before the context goes away (spec section 7.4).</summary>
+        /// <summary>Drains the release queue before the context goes away.</summary>
         protected override void OnDisposing() => ReleaseQueue.Drain();
     }
 }

@@ -2,7 +2,7 @@
 // A key with "(" matches one overload: "Name(param types)". Every entry must match a declaration.
 {
   "deny": {
-    // The caller always supplies a GetProc, so libnskia.so has no libGL, libEGL or libX11 dependency (spec 4.6).
+    // The caller always supplies a GetProc, so libnskia.so has no libGL, libEGL or libX11 dependency.
     "GrGLMakeNativeInterface": "needs libGL; pass a GetProc to GrGLInterface.Create",
     "GrDirectContexts::MakeGL(const GrContextOptions&)": "uses the native GL interface; pass an interface",
     "GrDirectContexts::MakeGL()": "uses the native GL interface; pass an interface",
@@ -25,7 +25,7 @@
     "SkRefCntBase": "runtime base class SkRefCntObject",
     "SkRefCnt": "runtime base class SkRefCntObject",
 
-    // Mirror structs: trivial members are ported to C# (src/NSkia/MirrorStructs.cs), spec section 5.2.
+    // Mirror structs: trivial members are ported to C# (src/NSkia/MirrorStructs.cs).
     "SkColorInfo::colorSpace": "ported to C#",
     "SkColorInfo::refColorSpace": "ported to C#",
     "SkColorInfo::colorType": "ported to C#",

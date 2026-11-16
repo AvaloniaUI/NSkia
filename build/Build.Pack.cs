@@ -12,7 +12,7 @@ using NSkia.Tooling;
 using Serilog;
 using static Nuke.Common.Tools.DotNet.DotNetTasks;
 
-/// <summary>Packaging and Skia version bumps (spec sections 1 and 10).</summary>
+/// <summary>Packaging and Skia version bumps.</summary>
 partial class Build
 {
     [Parameter("Skia release tag for BumpSkia, for example m159-0123456789")]
@@ -71,7 +71,7 @@ partial class Build
             var token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
             if (!string.IsNullOrEmpty(token)) http.DefaultRequestHeaders.Authorization = new("Bearer", token);
 
-            // Stop if the Linux build arguments changed between the tags (risk table, spec section 15).
+            // Stop if the Linux build arguments changed between the tags (risk table).
             var oldScript = await http.GetStringAsync($"https://raw.githubusercontent.com/{repo}/{oldTag}/tools/skia_release/build.py");
             var newScript = await http.GetStringAsync($"https://raw.githubusercontent.com/{repo}/{Tag}/tools/skia_release/build.py");
             if (LinuxSection(oldScript) != LinuxSection(newScript))

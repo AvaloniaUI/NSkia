@@ -1,4 +1,4 @@
-// Native twins of the C# mirror structs SkColorInfo, SkImageInfo and SkPixmap (spec section 5.2).
+// Native twins of the C# mirror structs SkColorInfo, SkImageInfo and SkPixmap.
 // C# fills a twin on its stack; the thunk builds the C++ object on its own stack. A returned twin carries
 // one reference to its color space, which C# interns.
 #pragma once

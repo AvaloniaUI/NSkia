@@ -3,7 +3,7 @@ using NSkia.Runtime;
 
 namespace NSkia.Tests;
 
-/// <summary>Ownership and lifetime rules (spec sections 7.1 to 7.4).</summary>
+/// <summary>Ownership and lifetime rules.</summary>
 public class LifetimeTests
 {
     [Fact]
@@ -144,7 +144,7 @@ public class LifetimeTests
     }
 }
 
-/// <summary>Interned types (spec section 7.5).</summary>
+/// <summary>Interned types.</summary>
 public class InterningTests
 {
     [Fact]

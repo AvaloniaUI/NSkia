@@ -1,5 +1,4 @@
-// Adapters used by the generated thunks. This is the only place where ownership rules are coded in C++
-// (spec section 4.2).
+// Adapters used by the generated thunks. This is the only place where ownership rules are coded in C++.
 #pragma once
 
 #include <algorithm>
@@ -143,7 +142,7 @@ struct function_adapter;
 
 // std::function<R(A...)> parameter or field: C# passes a dispatcher fn(ctx, A...), a context (a GCHandle) and a
 // release dispatcher. The std::function holds a ref-counted box; when its last copy is destroyed, the box calls
-// release(ctx), which frees the GCHandle (spec section 4.2).
+// release(ctx), which frees the GCHandle.
 template <typename R, typename... A>
 struct function_adapter<std::function<R(A...)>> {
     using callback = R (*)(void*, A...);

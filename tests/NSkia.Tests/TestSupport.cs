@@ -32,7 +32,7 @@ public static class TestAssets
     public static SkTypeface TestTypeface => TestFonts.LegacyMakeTypeface("DejaVu Sans", new SkFontStyle()) ?? throw new InvalidOperationException("DejaVu Sans not found");
 }
 
-/// <summary>Live-object counters of a native build with NSKIA_TRACK_LIVE (spec section 11).</summary>
+/// <summary>Live-object counters of a native build with NSKIA_TRACK_LIVE.</summary>
 public static unsafe partial class NativeTracking
 {
     [LibraryImport("nskia", EntryPoint = "nskia_live_total")]

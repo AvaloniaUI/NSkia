@@ -3,7 +3,7 @@ using NSkia.Paragraph;
 namespace NSkia.Tests;
 
 /// <summary>
-/// Zero managed allocation on warmed-up paths (spec section 7.6): each path runs once to warm up, then in a loop,
+/// Zero managed allocation on warmed-up paths: each path runs once to warm up, then in a loop,
 /// and <see cref="GC.GetAllocatedBytesForCurrentThread"/> must not change.
 /// </summary>
 public class AllocationTests

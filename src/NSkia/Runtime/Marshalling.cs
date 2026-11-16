@@ -6,7 +6,7 @@ namespace NSkia.Runtime;
 
 /// <summary>
 /// UTF-8 conversion of a string argument with a terminating NUL. Uses the caller's stack buffer up to
-/// <see cref="StackSize"/> bytes and <see cref="ArrayPool{T}.Shared"/> above that (spec section 7.6, rule 7).
+/// <see cref="StackSize"/> bytes and <see cref="ArrayPool{T}.Shared"/> above that.
 /// </summary>
 public ref struct Utf8Arg
 {

@@ -56,7 +56,7 @@ public static class Backends
     }
 }
 
-/// <summary>GPU goldens (spec section 11): the raster scenes and goldens, with GPU tolerances.</summary>
+/// <summary>GPU goldens: the raster scenes and goldens, with GPU tolerances.</summary>
 public class GpuGoldenTests
 {
     const int Tolerance = 12;
@@ -122,7 +122,7 @@ public class GpuGoldenTests
     }
 }
 
-/// <summary>A Ganesh GL frame with reused objects allocates nothing (spec section 7.6).</summary>
+/// <summary>A Ganesh GL frame with reused objects allocates nothing.</summary>
 public class GpuAllocationTests
 {
     [Fact]

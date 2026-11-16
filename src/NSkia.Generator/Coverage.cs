@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 
 namespace NSkia.Generator;
 
-/// <summary>Writes artifacts/coverage/coverage.{json,md} and checks bindings/coverage-baseline.json (spec section 5.5).</summary>
+/// <summary>Writes artifacts/coverage/coverage.{json,md} and checks bindings/coverage-baseline.json.</summary>
 static class Coverage
 {
     sealed record Entry(string Module, string Header, string Kind, string Name, DeclState State, string? Reason, string Alloc, string? Promoted);

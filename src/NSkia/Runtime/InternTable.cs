@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 namespace NSkia.Runtime;
 
 /// <summary>
-/// Shared wrappers of immutable ref-counted types, keyed by native pointer (spec section 7.5).
+/// Shared wrappers of immutable ref-counted types, keyed by native pointer.
 /// A hit drops the extra native reference and returns the cached wrapper; a miss allocates one wrapper and
 /// one <see cref="WeakReference{T}"/>. Steady state allocates nothing.
 /// </summary>

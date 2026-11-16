@@ -10,7 +10,7 @@ using Nuke.Common.IO;
 using NSkia.Tooling;
 using Serilog;
 
-/// <summary>Native build of libnskia.so (spec sections 4.6, 4.7 and 2.1).</summary>
+/// <summary>Native build of libnskia.so.</summary>
 partial class Build
 {
     [Parameter("A self-built Skia tree to use instead of the pinned archive (local debugging only, never packed)")]
@@ -174,7 +174,7 @@ partial class Build
         });
 
     Target VerifyDefines => _ => _
-        .Description("Compare bindings/defines.*.rsp with `gn desc` of the pinned Skia tag (spec section 2.1)")
+        .Description("Compare bindings/defines.*.rsp with `gn desc` of the pinned Skia tag")
         .Executes(() =>
         {
             var lockFile = SkiaFetcher.ReadLock(RootDirectory);

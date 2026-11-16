@@ -1,4 +1,4 @@
-// Live-object counters for leak tests (spec section 11). Built only with -DNSKIA_TRACK_LIVE; otherwise the
+// Live-object counters for leak tests. Built only with -DNSKIA_TRACK_LIVE; otherwise the
 // exports report -1 so tests can tell that tracking is off.
 #include "nskia_common.h"
 

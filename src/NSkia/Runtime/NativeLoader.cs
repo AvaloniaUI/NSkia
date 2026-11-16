@@ -38,7 +38,7 @@ namespace NSkia.Runtime
 {
     /// <summary>
     /// Loads libnskia.so on the first native call and checks that it was built from the same generated
-    /// bindings as this assembly (spec section 4.5).
+    /// bindings as this assembly.
     /// </summary>
     public static unsafe class NativeLoader
     {
@@ -91,7 +91,7 @@ namespace NSkia.Runtime
     {
         /// <summary>
         /// Raised when a managed callback that Skia called throws. The exception does not unwind through native
-        /// frames; the callback returns the default value instead (spec section 7.7).
+        /// frames; the callback returns the default value instead.
         /// </summary>
         public static event Action<Exception>? UnhandledCallbackException;
 

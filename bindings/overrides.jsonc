@@ -49,7 +49,7 @@
     "SkColor4f": "SkColor4f"
   },
   "castEdges": [],
-  // Methods that drain the deferred release queue first: they run on the thread that owns the GPU context (spec 7.4).
+  // Methods that drain the deferred release queue first: they run on the thread that owns the GPU context.
   "drainReleaseQueue": [
     "GrDirectContext::flush", "GrDirectContext::submit", "GrDirectContext::flushAndSubmit",
     "skgpu::graphite::Context::insertRecording", "skgpu::graphite::Context::submit"

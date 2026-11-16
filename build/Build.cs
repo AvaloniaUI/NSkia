@@ -10,7 +10,7 @@ using Serilog;
 using static Nuke.Common.Tools.DotNet.DotNetTasks;
 
 /// <summary>
-/// NSkia build (spec section 10).
+/// NSkia build.
 ///   ./build.sh GenerateBindings            run NSkia.Generator (C++ thunks, C#, coverage report)
 ///   ./build.sh Native [--rid linux-arm64]  build libnskia.so in the gcc-11 image, then NativeChecks
 ///   ./build.sh Test | TestHeadless         unit, raster and GPU tests
@@ -103,7 +103,7 @@ partial class Build : NukeBuild
         });
 
     Target BenchmarkGate => _ => _
-        .Description("Run the ZeroAlloc benchmarks (short job) and fail if any allocates (spec section 12)")
+        .Description("Run the ZeroAlloc benchmarks (short job) and fail if any allocates")
         .Executes(() =>
         {
             var project = RootDirectory / "benchmarks" / "NSkia.Benchmarks";

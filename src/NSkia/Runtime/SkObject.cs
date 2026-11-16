@@ -92,7 +92,7 @@ public abstract unsafe class SkObject : IDisposable
     /// <summary>True for types that hold no GPU resources: their finalizer releases at once.</summary>
     protected virtual bool IsCpuOnly => false;
 
-    /// <summary>True for interned types (section 7.5): <see cref="Dispose()"/> does nothing.</summary>
+    /// <summary>True for interned types: <see cref="Dispose()"/> does nothing.</summary>
     protected virtual bool IsInterned => false;
 
     /// <summary>Called by the finalizer of an interned wrapper before it releases its reference.</summary>
@@ -191,7 +191,7 @@ public abstract unsafe class SkObject : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    /// <summary>Releases the native object of an owning wrapper that was never disposed (section 7.4).</summary>
+    /// <summary>Releases the native object of an owning wrapper that was never disposed.</summary>
     ~SkObject()
     {
         if (_state != StateLive || !_owns || _handle == 0) return;

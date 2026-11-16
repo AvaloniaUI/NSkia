@@ -47,7 +47,7 @@ sealed class ParamPlan
     public string Alloc { get; set; } = "none";
     public bool IsWrapper { get; set; }
 
-    // Callbacks (spec section 8). The main fields describe the raw overload; the Convenience* fields the
+    // Callbacks. The main fields describe the raw overload; the Convenience* fields the
     // overload that takes a TState and a delegate.
     public CallbackSig? Callback { get; set; }
     public List<(string Modifier, string Type, string Name, string? Default)>? PubParams { get; set; }

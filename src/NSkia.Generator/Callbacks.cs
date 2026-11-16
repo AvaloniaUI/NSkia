@@ -3,7 +3,7 @@ using System.Text;
 namespace NSkia.Generator;
 
 /// <summary>
-/// A callback signature that crosses into C#. One dispatcher is generated per signature (spec section 8):
+/// A callback signature that crosses into C#. One dispatcher is generated per signature:
 /// an [UnmanagedCallersOnly] method that finds the managed callback through a GCHandle in the context argument.
 /// </summary>
 sealed class CallbackSig
