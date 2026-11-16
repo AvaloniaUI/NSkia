@@ -274,3 +274,17 @@ public static unsafe class NativeVector
         }
     }
 }
+
+/// <summary>Arrays of wrappers over contiguous native elements.</summary>
+public static class WrapperArray
+{
+    /// <summary>Borrowed wrappers for <paramref name="count"/> elements at <paramref name="data"/>, kept valid by <paramref name="parent"/>.</summary>
+    public static T[] Borrow<T>(nint data, nuint count, nuint stride, SkObject parent, Func<nint, SkObject, T> borrow)
+    {
+        if (count == 0) return [];
+        var result = new T[checked((int)count)];
+        for (var i = 0; i < result.Length; i++)
+            result[i] = borrow(data + (nint)(stride * (nuint)i), parent);
+        return result;
+    }
+}

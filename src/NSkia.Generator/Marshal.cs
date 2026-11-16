@@ -44,6 +44,9 @@ sealed class ParamPlan
     /// <summary>A (pointer, length) UTF-8 string that also gets a ReadOnlySpan&lt;byte&gt; overload.</summary>
     public bool IsUtf8Pair { get; set; }
 
+    /// <summary>A span of value-class wrappers, copied element by element.</summary>
+    public bool IsCopiedWrapperSpan { get; set; }
+
     /// <summary>A unique_ptr argument: the C# wrapper is consumed.</summary>
     public bool Consumes { get; set; }
 
@@ -555,6 +558,19 @@ static class Marshal
                     WrapperArray(plan, sc, name);
                     return;
                 }
+                if (elem is TClass { Class: { Kind: ClassKind.ValueClass, IsCopyable: true } vc } && vc.CppName != "SkString" && (isConst || t.Kind == "span"))
+                {
+                    // Copies of the wrapped objects; the callee sees a span or vector of its own.
+                    RequireBound(vc);
+                    plan.CParams.Add(($"const {vc.CppName}* const*", c));
+                    plan.CParams.Add(("size_t", c + "_n"));
+                    plan.CppPre.Add($"auto __v{plan.Index} = nskia::copy_array<{vc.CppName}>({c}, {c}_n);");
+                    plan.CppArg = t.Kind == "span" ? $"{cppT}(__v{plan.Index})" : $"std::move(__v{plan.Index})";
+                    WrapperArray(plan, vc, name);
+                    plan.CsPre.Insert(1, $"foreach (var __e in {name}) global::System.ArgumentNullException.ThrowIfNull(__e, nameof({name}));");
+                    plan.IsCopiedWrapperSpan = true;
+                    return;
+                }
                 if (elem is TPtr { Elem: TClass { Class: var pc } } && pc.IsObject)
                 {
                     RequireBound(pc);
@@ -1044,6 +1060,26 @@ static class Marshal
                 plan.PubType = cs + "[]";
                 plan.CsCall = call => $"var __r = {call};";
                 plan.CsReturn = $"{Rt}.NativeVector.Take<{cs}>(__r)";
+                plan.Alloc = "array";
+                return;
+            }
+            case "span" when t.Arg0 is TClass { Class: { Kind: ClassKind.ValueClass } vc } && vc.CppName != "SkString" && !isStatic && owner is ClassModel:
+            {
+                // Borrowed wrappers of the elements, kept valid by this object.
+                RequireBound(vc);
+                plan.CRet = $"{vc.CppName}*";
+                plan.COutParams.Add(("size_t*", "__len"));
+                plan.COutParams.Add(("size_t*", "__stride"));
+                plan.CppBody = call => $"auto __s = {call}; *__len = __s.size(); *__stride = sizeof({vc.CppName}); return const_cast<{vc.CppName}*>(__s.data());";
+                plan.RawRet = "nint";
+                plan.RawOutParams.Add(("nuint*", "__len"));
+                plan.RawOutParams.Add(("nuint*", "__stride"));
+                plan.PubType = vc.CsFullName + "[]";
+                plan.CsPre.Add("nuint __len, __stride;");
+                plan.RawOutArgs.Add("&__len");
+                plan.RawOutArgs.Add("&__stride");
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = $"{Rt}.WrapperArray.Borrow(__r, __len, __stride, this, static (h, p) => {vc.CsFullName}.Borrow(h, p)!)";
                 plan.Alloc = "array";
                 return;
             }

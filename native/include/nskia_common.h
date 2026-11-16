@@ -118,6 +118,15 @@ private:
     std::vector<sk_sp<T>> fItems;
 };
 
+// Copies of value-class objects, passed from C# as an array of handles.
+template <typename T>
+inline std::vector<T> copy_array(const T* const* items, size_t count) {
+    std::vector<T> v;
+    v.reserve(count);
+    for (size_t i = 0; i < count; ++i) v.push_back(*items[i]);
+    return v;
+}
+
 // True when a pointer to Derived and the same pointer converted to Base have the same address.
 // C# wrappers pass a derived pointer where a base pointer is expected, so this must hold for every edge used.
 template <typename Derived, typename Base>

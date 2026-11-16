@@ -124,3 +124,35 @@ public class Utf8SpanTests
         Assert.True(animation.Duration > 0);
     }
 }
+
+/// <summary>Spans of value-class elements: runtime effect children and uniforms.</summary>
+public class RuntimeEffectSpanTests
+{
+    const string Swizzle = """
+        uniform shader child;
+        uniform float2 size;
+        half4 main(float2 p) { return child.eval(p).bgra; }
+        """;
+
+    [Fact]
+    public void Child_shaders_and_uniforms()
+    {
+        using var result = SkRuntimeEffect.MakeForShader(Swizzle);
+        using var effect = result.Effect ?? throw new InvalidOperationException(result.ErrorText);
+        var uniforms = effect.Uniforms();
+        var size = Assert.Single(uniforms);
+        Assert.Equal("size", size.Name);
+        Assert.Equal(8u, size.SizeInBytes);
+
+        using var red = SkShaders.Color(SkColor.FromRgb(255, 0, 0)) ?? throw new InvalidOperationException();
+        using var child = new SkRuntimeEffect.ChildPtr(red);
+        ReadOnlySpan<float> values = [4f, 4f];
+        using var data = SkData.FromSpan(System.Runtime.InteropServices.MemoryMarshal.AsBytes(values));
+        using var shader = effect.MakeShader(data, [child], null) ?? throw new InvalidOperationException("makeShader failed");
+        using var surface = SkSurfaces.Raster(SkImageInfo.MakeN32Premul(4, 4)) ?? throw new InvalidOperationException();
+        using (var paint = new SkPaint { Shader = shader })
+            surface.Canvas.DrawPaint(paint);
+        Assert.True(surface.PeekPixels(out var pixmap));
+        Assert.Equal(SkColor.FromRgb(0, 0, 255), pixmap.GetColor(1, 1));
+    }
+}

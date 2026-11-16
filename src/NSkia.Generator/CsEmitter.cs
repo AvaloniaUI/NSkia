@@ -544,6 +544,7 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
             }
             else
             {
+                if (cs.Priority != 0) sb.AppendLine($"{i}[global::System.Runtime.CompilerServices.OverloadResolutionPriority({cs.Priority})]");
                 sb.AppendLine($"{i}public {owner.CsName}({ParamList(cs)}) : base({Rt}.SkObject.ConstructTag.Value)");
                 sb.AppendLine($"{i}{{");
                 foreach (var line in cs.Body) sb.AppendLine($"{i}    {line}");
@@ -552,6 +553,7 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
             sb.AppendLine();
             return;
         }
+        if (cs.Priority != 0) sb.AppendLine($"{i}[global::System.Runtime.CompilerServices.OverloadResolutionPriority({cs.Priority})]");
         var mods = cs.Visibility + " " + (cs.IsStatic ? "static " : "") + (cs.IsNew ? "new " : "") + (cs.ReadonlyStructMember && !cs.IsStatic ? "readonly " : "");
         if (cs.Cacheable && cs.Params.Count == 0)
         {

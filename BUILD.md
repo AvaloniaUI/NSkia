@@ -60,7 +60,8 @@ More examples are in `samples/`:
   `SkFontMgr` wrappers are shared per native object.
 - `const char*`, `std::string_view`, `SkString` and `std::string` parameters accept `string`. A
   `(const char*, size_t)` pair also accepts UTF-8 bytes as `ReadOnlySpan<byte>`.
-  `SkSpan<T>`, `std::vector<T>` and pointer and count pairs accept spans.
+  `SkSpan<T>`, `std::vector<T>` and pointer and count pairs accept spans. Spans of wrapper classes
+  (`SkRuntimeEffect.ChildPtr`) are copied into the call.
 - Operators: `SkPoint`, `SkColor4f` and the other structs have the C++ arithmetic operators.
   Value classes with `operator==` (`SkPaint`, `SkFont`) compare by value with `==` and `Equals`.
   `operator[]` is an indexer (`matrix[SkMatrix.MScaleX]`).

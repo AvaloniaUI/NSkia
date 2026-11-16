@@ -39,6 +39,9 @@ sealed class CsMethod
     public ReturnPlan? Ret { get; set; }
     public bool IsPrimary { get; set; } = true;
     public string Visibility { get; set; } = "public";
+
+    /// <summary>OverloadResolutionPriority; lower for overloads that copy spans of wrappers, so that [] picks another overload.</summary>
+    public int Priority { get; set; }
     public List<string> TypeParams { get; } = new();
 
     /// <summary>Overload identity: name plus parameter types (C# cannot overload on in/ref/out alone).</summary>
@@ -837,6 +840,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         var post = new List<string>();
         var after = new List<string>();
         var rawArgs = SelfArgs(m, thunk, cs, pre, fixeds, post);
+        if (included.Any(p => p.IsCopiedWrapperSpan)) cs.Priority = -1;
 
         foreach (var p in included)
         {
