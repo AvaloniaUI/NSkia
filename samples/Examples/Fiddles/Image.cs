@@ -241,7 +241,7 @@ static unsafe class ImageFiddles
     static void Image_RasterFromData(SkCanvas canvas)
     {
         var image = Fiddle.Image;
-        var rowBytes = (nuint)(image.Width * SkImageInfoFunctions.SkColorTypeBytesPerPixel(SkColorType.RGBA_8888));
+        var rowBytes = (nuint)(image.Width * SkImageInfoFunctions.ColorTypeBytesPerPixel(SkColorType.RGBA_8888));
         using var data = SkData.MakeUninitialized(rowBytes * (nuint)image.Height);
         var dstInfo = SkImageInfo.MakeN32(image.Width, image.Height, SkAlphaType.Premul);
         image.ReadPixels(null, dstInfo, data!.WritableData(), rowBytes, 0, 0, SkImage.CachingHint.Allow);

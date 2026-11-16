@@ -46,7 +46,7 @@ static class EffectsFiddles
             discP.Color = SkColors.Red; canvas.DrawCircle(r, 256 - r, r, discP);
             discP.Color = SkColors.Blue; canvas.DrawCircle(256 - r, 256 - r, r, discP);
             canvas.Restore();
-            canvas.DrawString(SkBlendModeFunctions.SkBlendModeName(mode), 10, 10, font, labelPaint);
+            canvas.DrawString(SkBlendModeFunctions.BlendModeName(mode), 10, 10, font, labelPaint);
             canvas.Restore();
             canvas.Translate(0, 256);
         }

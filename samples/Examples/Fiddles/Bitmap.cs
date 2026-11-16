@@ -205,10 +205,10 @@ static unsafe class BitmapFiddles
         bitmap.EraseColor(SkColors.Red);
         canvas.Scale(16, 16);
         using (var image = bitmap.AsImage()) canvas.DrawImage(image, 0, 0);
-        *(uint*)bitmap.Pixels = SkColors.SkPreMultiplyColor(SkColors.Blue);
+        *(uint*)bitmap.Pixels = SkColors.PreMultiplyColor(SkColors.Blue);
         using (var image = bitmap.AsImage()) canvas.DrawImage(image, 2, 0);
         bitmap.NotifyPixelsChanged();
-        *(uint*)bitmap.Pixels = SkColors.SkPreMultiplyColor(SkColors.Green);
+        *(uint*)bitmap.Pixels = SkColors.PreMultiplyColor(SkColors.Green);
         using (var image = bitmap.AsImage()) canvas.DrawImage(image, 4, 0);
     }
 

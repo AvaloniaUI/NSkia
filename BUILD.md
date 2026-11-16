@@ -65,6 +65,10 @@ More examples are in `samples/`:
   `(const char*, size_t)` pair also accepts UTF-8 bytes as `ReadOnlySpan<byte>`.
   `SkSpan<T>`, `std::vector<T>` and pointer and count pairs accept spans. Spans of wrapper classes
   (`SkRuntimeEffect.ChildPtr`) are copied into the call.
+- Free functions are static methods of the class their header names, without the library prefix:
+  `SkColors.ColorSetARGB`, `SkImageInfoFunctions.ColorTypeBytesPerPixel`, `Skcms.Parse`.
+- Arguments that hold spans for one call (`SkGradient`, `SkCanvas::SaveLayerRec`) can also be passed as
+  their constructor's parameters: `canvas.SaveLayer(bounds, paint, backdrop, flags)`.
 - Operators: `SkPoint`, `SkColor4f` and the other structs have the C++ arithmetic operators.
   Value classes with `operator==` (`SkPaint`, `SkFont`) compare by value with `==` and `Equals`.
   `operator[]` is an indexer (`matrix[SkMatrix.MScaleX]`).

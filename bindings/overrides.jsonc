@@ -13,7 +13,11 @@
     "SK_ColorBLUE": "Blue",
     "SK_ColorYELLOW": "Yellow",
     "SK_ColorCYAN": "Cyan",
-    "SK_ColorMAGENTA": "Magenta"
+    "SK_ColorMAGENTA": "Magenta",
+    "SK_AlphaTRANSPARENT": "AlphaTransparent",
+    "SK_AlphaOPAQUE": "AlphaOpaque",
+    "SkColors::kDkGray": "DarkGray",
+    "SkColors::kLtGray": "LightGray"
   },
   // "Class::method:param" makes a fixed-size array parameter optional (an empty span passes null).
   "nullable": [
@@ -42,6 +46,8 @@
   },
   // Structs whose user-written copy assignment copies the bytes (C# structs although not trivially copyable in C++).
   "blittable": ["SkSamplingOptions"],
+  // Arguments built in the thunk for one call from the parameters of each public constructor (they keep spans or pointers).
+  "transientArgs": ["SkGradient", "SkGradient::Colors", "SkCanvas::SaveLayerRec"],
   "mirrorStructs": ["SkImageInfo", "SkColorInfo", "SkPixmap"],
   "internedTypes": ["SkColorSpace", "SkTypeface", "SkFontMgr"],
   "forceMethod": [],
@@ -55,6 +61,7 @@
   },
   "staticClassNames": {
     "SkColor.h": "SkColors",
+    "skcms_public.h": "Skcms",
     "SkColors": "SkColors4f",
     "skpathutils": "SkPathUtils",
     "SkShapers::unicode": "Unicode"

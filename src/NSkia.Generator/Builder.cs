@@ -201,29 +201,108 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         var n = fn.Parameters.Count;
         var k = n;
         while (k > 0 && DefaultOf(fn.Parameters[k - 1]) != null) k--;
-        var allSimple = Enumerable.Range(k, n - k).All(i => ps[i].RawOmitArgs != null);
-
         var name = op?.Helper ?? CsName(m);
-        if (allSimple)
+
+        void EmitOverloads(List<ParamPlan> plans, string suffix)
         {
-            var thunk = MakeThunk(m, ps, ret, n, overloadAware: true);
-            var optionalOk = Enumerable.Range(k, n - k).All(i => ps[i].Hidden || ps[i].CsDefault != null);
-            if (optionalOk)
-                AddCsMethods(m, name, thunk, ps, ret, n, useDefaults: true);
-            else
-                for (var a = n; a >= k; a--)
-                    AddCsMethods(m, name, thunk, ps, ret, a, useDefaults: false);
-        }
-        else
-        {
-            for (var a = n; a >= k; a--)
+            var allSimple = Enumerable.Range(k, n - k).All(i => plans[i].RawOmitArgs != null);
+            if (allSimple)
             {
-                var thunk = MakeThunk(m, ps.Take(a).ToList(), ret, a, overloadAware: true);
-                AddCsMethods(m, name, thunk, ps.Take(a).ToList(), ret, a, useDefaults: false);
+                var thunk = MakeThunk(m, plans, ret, n, overloadAware: true, suffix);
+                var optionalOk = Enumerable.Range(k, n - k).All(i => plans[i].Hidden || plans[i].CsDefault != null);
+                if (optionalOk)
+                    AddCsMethods(m, name, thunk, plans, ret, n, useDefaults: true);
+                else
+                    for (var a = n; a >= k; a--)
+                        AddCsMethods(m, name, thunk, plans, ret, a, useDefaults: false);
+            }
+            else
+            {
+                for (var a = n; a >= k; a--)
+                {
+                    var thunk = MakeThunk(m, plans.Take(a).ToList(), ret, a, overloadAware: true, suffix);
+                    AddCsMethods(m, name, thunk, plans.Take(a).ToList(), ret, a, useDefaults: false);
+                }
+            }
+        }
+
+        EmitOverloads(ps, "");
+        // A transient argument (transientArgs) also gets one overload per constructor, built in the thunk for the call.
+        for (var i = 0; i < ps.Count && i < types.Count; i++)
+        {
+            if (TransientClass(types[i]) is not { } transient) continue;
+            var variant = 0;
+            foreach (var composite in ExpandTransient(transient, ps[i].Name, ps[i].Index))
+            {
+                var plans = ps.ToList();
+                plans[i] = composite;
+                EmitOverloads(plans, $"_t{i}_{variant++}");
             }
         }
         if (op != null) RegisterOperator(m, op);
     }
+
+    ClassModel? TransientClass(TRef t) => t switch
+    {
+        TLRef { ConstElem: true, Elem: TClass c } when config.TransientArgs.Contains(c.Class.CppName) => c.Class,
+        _ => null,
+    };
+
+    int _transientIndex = 1000;
+
+    /// <summary>One composite parameter per public constructor of a transient type; nested transient types expand too.</summary>
+    IEnumerable<ParamPlan> ExpandTransient(ClassModel cls, string name, int index)
+    {
+        foreach (var ctor in cls.Cpp.Constructors)
+        {
+            if (!IsPublicFn(ctor) || (ctor.Flags & CppFunctionFlags.Deleted) != 0 || ctor.Parameters.Count == 0) continue;
+            if (ctor.Parameters.Count == 1 && _types.Resolve(ctor.Parameters[0].Type).Type switch { TLRef { Elem: TClass a } => a.Class, TRRef { Elem: TClass b } => b.Class, _ => null } == cls) continue;
+            List<List<ParamPlan>> alternatives;
+            try
+            {
+                alternatives = ctor.Parameters.Select(cp =>
+                {
+                    var (t, _) = _types.Resolve(cp.Type);
+                    if (TransientClass(t) is { } inner)
+                        return ExpandTransient(inner, cp.Name, _transientIndex++).ToList();
+                    var plan = Marshal.Param(t, cp.Name, _transientIndex++, DefaultOf(cp), null);
+                    if (IntEnum($"{cls.CppName}::{cls.Cpp.Name}:{cp.Name}", cp.Type) is { } e) AsEnum(plan, e);
+                    return new List<ParamPlan> { plan };
+                }).ToList();
+            }
+            catch (UnsupportedException)
+            {
+                continue;
+            }
+            if (alternatives.Any(a => a.Count == 0)) continue;
+            IEnumerable<List<ParamPlan>> combos = [[]];
+            foreach (var alt in alternatives)
+                combos = combos.SelectMany(c => alt.Select(a => c.Append(a).ToList())).ToList();
+            foreach (var children in combos)
+            {
+                var composite = new ParamPlan { Name = name, Index = index };
+                var pub = new List<(string Modifier, string Type, string Name, string? Default)>();
+                foreach (var ch in children)
+                {
+                    composite.CParams.AddRange(ch.CParams);
+                    composite.CppPre.AddRange(ch.CppPre);
+                    composite.CppPost.AddRange(ch.CppPost);
+                    composite.RawParams.AddRange(ch.RawParams);
+                    composite.RawArgs.AddRange(ch.RawArgs);
+                    composite.CsPre.AddRange(ch.CsPre);
+                    composite.CsFixed.AddRange(ch.CsFixed);
+                    composite.CsPost.AddRange(ch.CsPost);
+                    composite.CsAfter.AddRange(ch.CsAfter);
+                    if (!ch.Hidden) pub.AddRange(ch.PubParams ?? [(ch.PubModifier, ch.PubType, ch.Name, ch.CsDefault)]);
+                }
+                composite.CppArg = $"{cls.CppName}({string.Join(", ", children.Select(ch => ch.CppArg))})";
+                composite.PubParams = pub;
+                yield return composite;
+            }
+        }
+    }
+
+    static bool IsPublicFn(CppFunction f) => f.Visibility is CppVisibility.Public or CppVisibility.Default;
 
     void ApplyNullability(MemberModel m, ReturnPlan ret)
     {
@@ -819,6 +898,12 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         }
         if (m.Kind is MemberKind.Constant or MemberKind.StaticField)
             return raw.Length > 1 && raw[0] == 'k' && char.IsUpper(raw[1]) ? Naming.Pascal(raw.Substring(1)) : Naming.Pascal(raw);
+        // A free function drops its library prefix inside its class: SkColors.ColorSetARGB, Skcms.Parse.
+        if (m.Kind == MemberKind.FreeFunction && !raw.StartsWith("operator", StringComparison.Ordinal))
+        {
+            if (raw.StartsWith("skcms_", StringComparison.Ordinal) && raw.Length > 6) return Naming.Pascal(raw.Substring(6));
+            if (raw.Length > 2 && raw.StartsWith("Sk", StringComparison.Ordinal) && char.IsUpper(raw[2])) return Naming.Pascal(raw.Substring(2));
+        }
         return Naming.Pascal(raw);
     }
 
@@ -943,10 +1028,12 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             }
             if (p.PubParams != null)
             {
-                cs.Params.AddRange(p.PubParams);
+                cs.Params.AddRange(useDefaults ? p.PubParams : p.PubParams.Select(x => x with { Default = null }));
                 pre.AddRange(p.CsPre);
+                fixeds.AddRange(p.CsFixed);
                 rawArgs.AddRange(p.RawArgs);
                 post.AddRange(p.CsPost);
+                after.AddRange(p.CsAfter);
                 continue;
             }
             if (!p.Hidden)
@@ -1349,6 +1436,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         var raw = plan.PubType;
         plan.PubType = e.CsFullName;
         plan.RawArgs[0] = $"({raw}){plan.RawArgs[0]}";
+        if (plan.CsDefault != null) plan.CsDefault = $"({e.CsFullName})({plan.CsDefault})";
     }
 
     static readonly System.Text.RegularExpressions.Regex NullableParamDoc =

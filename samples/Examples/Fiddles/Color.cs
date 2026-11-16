@@ -60,7 +60,7 @@ static class ColorFiddles
                 {
                     var pixel = srcPixels[y * source.Width + x];
                     var color = SkUnPreMultiply.PMColorToColor(pixel);
-                    if (color.A == SkColors.SKAlphaOPAQUE)
+                    if (color.A == SkColors.AlphaOpaque)
                         srcPixels[y * source.Width + x] = SkColors.Green.Value;
                 }
             }
@@ -90,7 +90,7 @@ static class ColorFiddles
                         for (var fillX = 0; fillX < 16; ++fillX)
                         {
                             var color = SkUnPreMultiply.PMColorToColor(srcPixels[blockStart + fillX]);
-                            if (color.A == SkColors.SKAlphaTRANSPARENT) transparentCount++;
+                            if (color.A == SkColors.AlphaTransparent) transparentCount++;
                         }
                         blockStart += width;
                     }
@@ -195,7 +195,7 @@ static class ColorFiddles
         canvas.DrawString("    colorType  bytes", 10, y, font, paint);
         foreach (var (colorType, name) in s_colorTypes)
         {
-            var result = SkImageInfoFunctions.SkColorTypeIsAlwaysOpaque(colorType);
+            var result = SkImageInfoFunctions.ColorTypeIsAlwaysOpaque(colorType);
             var text = $"{name,13} {(result ? "true" : "false"),6}";
             canvas.DrawString(text, 10, y += 14, font, paint);
         }
@@ -318,7 +318,7 @@ static class ColorFiddles
         canvas.DrawString("    colorType  bytes", 10, y, font, paint);
         foreach (var (colorType, name) in s_colorTypes)
         {
-            var result = SkImageInfoFunctions.SkColorTypeBytesPerPixel(colorType);
+            var result = SkImageInfoFunctions.ColorTypeBytesPerPixel(colorType);
             var text = $"{name,13} {result,4}";
             canvas.DrawString(text, 10, y += 14, font, paint);
         }
@@ -405,7 +405,7 @@ static class ColorFiddles
             foreach (var alphaType in alphaTypes)
             {
                 var canonicalAlphaType = SkAlphaType.Unknown;
-                var result = SkImageInfoFunctions.SkColorTypeValidateAlphaType(colorType, alphaType, ref canonicalAlphaType);
+                var result = SkImageInfoFunctions.ColorTypeValidateAlphaType(colorType, alphaType, ref canonicalAlphaType);
                 var text = $"{name,13} {alphas[(int)alphaType],10} {(result ? alphas[(int)canonicalAlphaType] : "------  "),10}";
                 canvas.DrawString(text, 10, y += 14, font, paint);
             }
@@ -501,7 +501,7 @@ static class ColorFiddles
             for (var x = 0; x + 16 <= source.Width; x += 16)
             {
                 var color = source.GetColor(x + 8, y + 8);
-                using var paint = new SkPaint { Color = SkColors.SkColorSetA(color, (uint)(x + y)) };
+                using var paint = new SkPaint { Color = SkColors.ColorSetA(color, (uint)(x + y)) };
                 canvas.DrawRect(SkRect.MakeXYWH(x, y, 16, 16), paint);
             }
         }
@@ -520,9 +520,9 @@ static class ColorFiddles
             for (var x = 0; x < source.Width; ++x)
             {
                 var color = source.GetColor(x, y);
-                SkColors.SkColorToHSV(color, hsv);
+                SkColors.ColorToHSV(color, hsv);
                 hsv[0] = hsv[0] + 90 >= 360 ? hsv[0] - 270 : hsv[0] + 90;
-                paint.Color = SkColors.SkHSVToColor(hsv);
+                paint.Color = SkColors.HSVToColor(hsv);
                 canvas.DrawRect(SkRect.MakeXYWH(x, y, 1, 1), paint);
             }
         }
@@ -577,9 +577,9 @@ static class ColorFiddles
         {
             for (var x = 0; x < source.Width; ++x)
             {
-                SkColors.SkColorToHSV(source.GetColor(x, y), hsv);
+                SkColors.ColorToHSV(source.GetColor(x, y), hsv);
                 hsv[1] = 1 - hsv[1];
-                paint.Color = SkColors.SkHSVToColor(hsv);
+                paint.Color = SkColors.HSVToColor(hsv);
                 canvas.DrawRect(SkRect.MakeXYWH(x, y, 1, 1), paint);
             }
         }
@@ -706,9 +706,9 @@ static class ColorFiddles
             for (var x = 0; x < source.Width; ++x)
             {
                 var color = source.GetColor(x, y);
-                SkColors.SkColorToHSV(color, hsv);
+                SkColors.ColorToHSV(color, hsv);
                 hsv[0] = hsv[0] + 90 >= 360 ? hsv[0] - 270 : hsv[0] + 90;
-                paint.Color = SkColors.SkHSVToColor((uint)((x + y) % 256), hsv);
+                paint.Color = SkColors.HSVToColor((uint)((x + y) % 256), hsv);
                 canvas.DrawRect(SkRect.MakeXYWH(x, y, 1, 1), paint);
             }
         }
@@ -720,9 +720,9 @@ static class ColorFiddles
         (SkColor4f Color, string Name)[] colors =
         [
             (SkColors4f.Black, "SkColors::kBlack"),
-            (SkColors4f.DkGray, "SkColors::kDkGray"),
+            (SkColors4f.DarkGray, "SkColors::kDkGray"),
             (SkColors4f.Gray, "SkColors::kGray"),
-            (SkColors4f.LtGray, "SkColors::kLtGray"),
+            (SkColors4f.LightGray, "SkColors::kLtGray"),
             (SkColors4f.White, "SkColors::kWhite"),
             (SkColors4f.Red, "SkColors::kRed"),
             (SkColors4f.Green, "SkColors::kGreen"),

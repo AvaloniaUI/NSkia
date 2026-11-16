@@ -23,7 +23,7 @@ public partial class SkFontMgr
         {
             var m = s_default;
             if (m != null) return m;
-            m = SkFontMgrFontconfig.SkFontMgrNewFontConfig(0, SkFontScannerFreeType.SkFontScannerMakeFreeType()) ?? throw new InvalidOperationException("SkFontMgr_New_FontConfig failed");
+            m = SkFontMgrFontconfig.FontMgrNewFontConfig(0, SkFontScannerFreeType.FontScannerMakeFreeType()) ?? throw new InvalidOperationException("SkFontMgr_New_FontConfig failed");
             return Interlocked.CompareExchange(ref s_default, m, null) ?? m;
         }
     }

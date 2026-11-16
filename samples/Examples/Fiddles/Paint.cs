@@ -490,7 +490,7 @@ static class PaintFiddles
         {
             var saveCount = canvas.Save();
             canvas.Translate(192.0f * (i / k), 64.0f * (i % k));
-            var desc = SkBlendModeFunctions.SkBlendModeName(modes[i]) ?? "";
+            var desc = SkBlendModeFunctions.BlendModeName(modes[i]) ?? "";
             DrawUtf8String(canvas, desc, 68.0f, 30.0f, font, textPaint);
             canvas.ClipRect(SkRect.MakeWH(64.0f, 64.0f));
             canvas.DrawColor(SkColors.LightGray);

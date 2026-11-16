@@ -27,7 +27,7 @@ public static class TestAssets
     static SkFontMgr? s_fonts;
 
     /// <summary>A font manager over the bundled test font, so goldens do not depend on the host's fontconfig.</summary>
-    public static SkFontMgr TestFonts => s_fonts ??= SkFontMgrDirectory.SkFontMgrNewCustomDirectory(FontsDir) ?? throw new InvalidOperationException("No test font manager");
+    public static SkFontMgr TestFonts => s_fonts ??= SkFontMgrDirectory.FontMgrNewCustomDirectory(FontsDir) ?? throw new InvalidOperationException("No test font manager");
 
     public static SkTypeface TestTypeface => TestFonts.LegacyMakeTypeface("DejaVu Sans", new SkFontStyle()) ?? throw new InvalidOperationException("DejaVu Sans not found");
 }
