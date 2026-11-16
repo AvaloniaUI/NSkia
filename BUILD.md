@@ -58,8 +58,14 @@ More examples are in `samples/`:
   `Create(...)` method.
 - `SkImageInfo`, `SkColorInfo` and `SkPixmap` are C# structs. `SkColorSpace`, `SkTypeface` and
   `SkFontMgr` wrappers are shared per native object.
-- `const char*`, `std::string_view`, `SkString` and `std::string` parameters accept `string`.
+- `const char*`, `std::string_view`, `SkString` and `std::string` parameters accept `string`. A
+  `(const char*, size_t)` pair also accepts UTF-8 bytes as `ReadOnlySpan<byte>`.
   `SkSpan<T>`, `std::vector<T>` and pointer and count pairs accept spans.
+- Operators: `SkPoint`, `SkColor4f` and the other structs have the C++ arithmetic operators.
+  Value classes with `operator==` (`SkPaint`, `SkFont`) compare by value with `==` and `Equals`.
+  `operator[]` is an indexer (`matrix[SkMatrix.MScaleX]`).
+- Pointers to Vulkan structs (`VkPhysicalDeviceFeatures2*`) are `nint`.
+- PDF documents need JPEG callbacks: `SkPDF.MakeDocument(stream, SkPDF.JPEG.MetadataWithCallbacks())`.
 - Callbacks: a C function pointer gets an overload that takes `delegate* unmanaged<...>`. When the
   callback has a context argument, there is also an overload that takes a `TState` and a delegate.
   `std::function` parameters work the same way.
