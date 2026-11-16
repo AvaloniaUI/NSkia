@@ -501,3 +501,4 @@ native/obj/
 tests/NSkia.Tests/Generated/
 external/skia-src/
 BenchmarkDotNet.Artifacts/
+!bindings/*.rsp

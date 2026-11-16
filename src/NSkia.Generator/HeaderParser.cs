@@ -48,7 +48,11 @@ static class HeaderParser
         foreach (var file in new[] { "defines.linux.rsp", $"defines.{rid}.rsp" })
         {
             var path = Path.Combine(bindingsDir, file);
-            if (!File.Exists(path)) continue;
+            if (!File.Exists(path))
+            {
+                if (file == "defines.linux.rsp") throw new FileNotFoundException("The Skia defines are missing", path);
+                continue;
+            }
             foreach (var line in File.ReadAllLines(path))
             {
                 var t = line.Trim();
