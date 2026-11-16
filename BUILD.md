@@ -161,6 +161,22 @@ Denied or Unsupported) and a reason. The build fails if a module binds fewer dec
 baseline. To accept a drop, run `./build.sh GenerateBindings --update-baseline` and commit the
 baseline.
 
+### Benchmarks
+
+`benchmarks/NSkia.Benchmarks` uses BenchmarkDotNet. `Compare` runs the same scenarios with NSkia and
+SkiaSharp; each scenario in `Compare/Scenarios.cs` is written with both libraries side by side.
+
+```sh
+B="dotnet run -c Release --project benchmarks/NSkia.Benchmarks --"
+$B --filter '*Compare*'           # NSkia against SkiaSharp (SkiaSharp is the baseline)
+$B --verify [DIR]                 # both versions of each drawing scenario give the same pixels
+$B --quick [REGEX]                # stopwatch timing, for work on a scenario
+$B --filter '*ZeroAlloc*'         # the allocation gate of ./build.sh BenchmarkGate
+```
+
+To add a scenario, add a `Scenario` to `Scenarios.All` with the NSkia and the SkiaSharp code, and run
+`--verify`. Results are in `benchmarks/results`.
+
 ## License
 
 MIT. Skia is under the BSD 3-Clause license. The test font `tests/NSkia.Tests/Assets/fonts/DejaVuSans.ttf`

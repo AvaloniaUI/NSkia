@@ -18,6 +18,7 @@
 
     <ItemGroup>
         <ProjectReference Include="../../src/NSkia/NSkia.csproj" />
+        <None Include="../../tests/NSkia.Tests/Assets/fonts/DejaVuSans.ttf" Link="DejaVuSans.ttf" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
     <Import Project="../../build/NSkia.Native.targets" />
