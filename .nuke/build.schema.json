@@ -125,6 +125,10 @@
             "Release"
           ]
         },
+        "Emulate": {
+          "type": "boolean",
+          "description": "Build linux-arm64 on an x64 host in the arm64 image under qemu instead of cross-compiling with clang"
+        },
         "GnArgs": {
           "type": "string",
           "description": "Extra gn args for BuildSkiaLocal, for example 'is_debug=false skia_use_lto=true'"

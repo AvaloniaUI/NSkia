@@ -25,6 +25,12 @@ partial class Build
     [Parameter("Build with the host compiler instead of the gcc-11 Ubuntu 20.04 image")]
     readonly bool NoDocker;
 
+    [Parameter("Build linux-arm64 on an x64 host in the arm64 image under qemu instead of cross-compiling with clang")]
+    readonly bool Emulate;
+
+    /// <summary>linux-arm64 on an x64 host: cross-compile in the x64 image unless --emulate.</summary>
+    bool CrossCompile(string rid) => rid == "linux-arm64" && SkiaFetcher.HostRid() == "linux-x64" && !Emulate && !NoDocker;
+
     static readonly string[] AllowedNeeded =
     [
         "libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "libfontconfig.so.1",
@@ -65,8 +71,10 @@ partial class Build
             }
             else
             {
-                SkiaFetcher.EnsureImage(RootDirectory, rid, LogInfo);
-                var args = new List<string> { "run", "--rm", "--platform", SkiaFetcher.DockerPlatform(rid), "-u", $"{Id("-u")}:{Id("-g")}", "-v", $"{RootDirectory}:/src", "-w", "/src" };
+                var imageRid = CrossCompile(rid) ? "linux-x64" : rid;
+                if (CrossCompile(rid)) cmakeArgs.Add("-DCMAKE_TOOLCHAIN_FILE=/src/native/cmake/aarch64-linux-gnu-clang.cmake");
+                SkiaFetcher.EnsureImage(RootDirectory, imageRid, LogInfo);
+                var args = new List<string> { "run", "--rm", "--platform", SkiaFetcher.DockerPlatform(imageRid), "-u", $"{Id("-u")}:{Id("-g")}", "-v", $"{RootDirectory}:/src", "-w", "/src" };
                 string skiaInContainer;
                 if (skia.StartsWith(RootDirectory, StringComparison.Ordinal))
                     skiaInContainer = Path.GetRelativePath(RootDirectory, skia);
@@ -77,7 +85,7 @@ partial class Build
                 }
                 if (libDir != null)
                     cmakeArgs.Add($"-DNSKIA_SKIA_LIB_DIR=/skia/{Path.GetRelativePath(skia, libDir)}");
-                args.Add(SkiaFetcher.NativeImage(rid));
+                args.Add(SkiaFetcher.NativeImage(imageRid));
                 args.AddRange(["native/build-native.sh", rid, skiaInContainer]);
                 args.AddRange(cmakeArgs);
                 SkiaFetcher.Run("docker", args, LogInfo);

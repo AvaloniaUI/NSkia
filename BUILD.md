@@ -1,0 +1,149 @@
+# Building and using NSkia
+
+NSkia gives .NET slim bindings to [Skia](https://skia.org). The bindings are generated:
+`NSkia.Generator` reads the Skia C++ headers with CppAst.NET and writes two outputs from one model:
+
+- C++ `extern "C"` thunks, one per bound C++ function, compiled with the prebuilt static Skia
+  libraries into one shared library, `libnskia.so`.
+- C# that calls the thunks through `LibraryImport`, plus wrapper classes that keep Skia's type names
+  (`SkCanvas`, `SkPaint`) and use PascalCase members (`DrawRect`).
+
+C# never calls a mangled C++ symbol. The same managed assembly serves linux-x64 and linux-arm64.
+
+| Package | Content |
+|---|---|
+| `NSkia` | The managed bindings (`net10.0`, strong-named, trimmable, NativeAOT-compatible). |
+| `NSkia.NativeAssets.Linux` | `runtimes/linux-{x64,arm64}/native/libnskia.so`. Needs glibc 2.31 or newer and `libfontconfig.so.1`. |
+
+The version is `<milestone>.<rev>.<patch>`. For example, `158.0.0` binds Skia milestone 158.
+`bindings/skia.lock.json` records the pinned Skia release.
+
+## Example
+
+```csharp
+using NSkia;
+
+var info = SkImageInfo.MakeN32Premul(256, 256, SkColorSpace.SRGB);
+using var surface = SkSurfaces.Raster(info)!;
+var canvas = surface.Canvas;
+canvas.Clear(SkColor.FromRgb(255, 255, 255));
+
+using var paint = new SkPaint { AntiAlias = true, Color = SkColor.FromRgb(229, 57, 53) };
+canvas.DrawCircle(128, 128, 96, paint);
+
+using var font = new SkFont(SkTypeface.Default, 24);
+paint.Color = SkColor.FromRgb(255, 255, 255);
+canvas.DrawString("NSkia", 90, 136, font, paint);
+
+surface.SaveAsPng("out.png");
+```
+
+More examples are in `samples/`:
+
+- `samples/Raster`: draws to a raster surface and writes a PNG. It has no windowing dependency.
+- `samples/Sdl`: an SDL3 window with `--backend gl|vulkan|graphite`.
+- `samples/Gallery`: paragraph layout, Skottie and SVG, in a window or with `--headless`.
+
+## API shape
+
+- Types keep their Skia names. C++ namespaces map to C# namespaces: `skgpu::graphite` is
+  `NSkia.Gpu.Graphite`, `skia::textlayout` is `NSkia.Paragraph`.
+- Methods, fields and enum members are PascalCase: `kFill_Style` becomes `SkPaint.Style.Fill`.
+- Accessor pairs become properties: `isAntiAlias`/`setAntiAlias` is `AntiAlias`. When a property
+  name clashes with a nested type (`SkPaint::getStyle` and `SkPaint::Style`), the methods stay
+  (`GetStyle`, `SetStyle`).
+- `sk_sp<T>` and `std::unique_ptr<T>` are hidden. A wrapper that you own releases its object in
+  `Dispose`, or in its finalizer if you forget. A `unique_ptr` parameter consumes the wrapper.
+- Ref-counted types are never created with `new`. A C++ constructor of a ref-counted type is a static
+  `Create(...)` method.
+- `SkImageInfo`, `SkColorInfo` and `SkPixmap` are C# structs. `SkColorSpace`, `SkTypeface` and
+  `SkFontMgr` wrappers are shared per native object.
+- `const char*`, `std::string_view`, `SkString` and `std::string` parameters accept `string`.
+  `SkSpan<T>`, `std::vector<T>` and pointer and count pairs accept spans.
+- Callbacks: a C function pointer gets an overload that takes `delegate* unmanaged<...>`. When the
+  callback has a context argument, there is also an overload that takes a `TState` and a delegate.
+  `std::function` parameters work the same way.
+- The raw thunks are public in `NSkia.Interop.Native`. They have no API compatibility promise.
+
+### Zero allocation
+
+Steady-state drawing allocates nothing on the managed heap. To keep object creation free of
+allocations too, use the `…Into` methods. They reuse a wrapper that you own:
+
+```csharp
+var shader = new SkShader();                       // an empty wrapper
+SkShaders.LinearGradientInto(shader, p0, p1, colors, [], SkTileMode.Clamp);
+paragraphBuilder.BuildInto(paragraph);
+pathBuilder.DetachInto(path);
+```
+
+Methods that allocate say so in their XML documentation and name the alternative.
+`tests/NSkia.Tests/AllocationTests.cs` checks the main paths.
+
+### GPU
+
+- Ganesh GL: `GrGLInterface.Create(getProc)` and then `GrDirectContexts.MakeGL(interface)`. You
+  supply the `GetProc` (SDL, EGL or GLX). NSkia does not link libGL.
+- Ganesh Vulkan and Graphite Vulkan: `VulkanBackendContext.Create(...)` with
+  `vkGetInstanceProcAddr` and `vkGetDeviceProcAddr`. Then use `GrDirectContexts.MakeVulkan` or
+  `ContextFactory.MakeVulkan`.
+- Objects that can hold GPU resources are not released on the finalizer thread. Their finalizers
+  put them in `ReleaseQueue`. The queue is drained in `GrDirectContext.Flush`/`Submit`, in Graphite
+  `Context.InsertRecording`/`Submit`, and by `ReleaseQueue.Drain()`. Call these on the thread that
+  owns the context.
+
+## Building
+
+You need the .NET 10 SDK, Docker, and the submodule `external/CppAst.NET`:
+
+```sh
+git clone --recursive <repo>
+./build.sh GenerateBindings       # run the generator (downloads Skia and the parse sysroot if needed)
+./build.sh Native                 # build native/out/<host rid>/libnskia.so, then run NativeChecks
+./build.sh Native --rid linux-arm64   # on an x64 host: cross-compiles with clang (add --emulate to build under qemu)
+dotnet build NSkia.slnx           # the first build also runs the generator
+./build.sh Test                   # unit, raster golden, lifetime, allocation and layout tests
+./test-headless.sh                # GPU goldens on Mesa llvmpipe and lavapipe
+./build.sh Pack                   # artifacts/packages/*.nupkg (needs both RIDs)
+```
+
+The native build runs in an Ubuntu 20.04 image with gcc-11 (`native/docker`), the toolchain of
+the Skia archives. Use `--no-docker` for a host build. On an x64 host, linux-arm64 is cross-compiled
+with clang against the arm64 gcc-11 libstdc++ and glibc 2.31 of Ubuntu 20.04, so the result has the
+same glibc baseline as a native arm64 build. Running the arm64 tests still needs arm64 hardware or qemu. Other targets:
+
+| Target | Does |
+|---|---|
+| `DownloadSkia [--rid] [--skia-config Release\|Debug]` | Downloads and checks the archives into `external/skia/<tag>/<rid>-<config>/`. |
+| `Native --skia-dir <path>` | Builds against a self-built Skia tree (local debugging only). |
+| `Native --track-live` | Counts owned objects for the leak tests. |
+| `BuildSkiaLocal --skia-dir <path> [--gn-args ...]` | Builds a Skia checkout with the arguments of the pinned release. |
+| `VerifyDefines` | Compares `bindings/defines.*.rsp` with `gn desc` of the pinned tag. |
+| `BumpSkia --tag mNNN-xxxx` | Pins another release, regenerates and prints the coverage difference. |
+
+### Generated code
+
+`src/NSkia/Generated` and `native/generated` are not in git. The generator is deterministic: the
+same inputs give byte-identical output. A binding hash in the C# and in `libnskia.so` must match;
+otherwise the first native call fails with a message that tells you to run `./build.sh Native`.
+
+The generator is controlled by these files:
+
+| File | Content |
+|---|---|
+| `bindings/modules.jsonc` | The header allowlist of each module and the namespace map. |
+| `bindings/deny.jsonc` | Declarations that are not bound, and hand-written ones, each with a reason. |
+| `bindings/overrides.jsonc` | Renames, nullability, ownership, fast functions, mirror and interned types, property rules. |
+| `bindings/defines.*.rsp` | The preprocessor defines of the Skia build. |
+| `bindings/coverage-baseline.json` | The accepted number of bound declarations per module. |
+
+The generator rejects unknown keys and entries that match nothing. It writes a coverage report to
+`artifacts/coverage/coverage.{json,md}`: every public declaration with its state (Bound, Manual,
+Denied or Unsupported) and a reason. The build fails if a module binds fewer declarations than the
+baseline. To accept a drop, run `./build.sh GenerateBindings --update-baseline` and commit the
+baseline.
+
+## License
+
+MIT. Skia is under the BSD 3-Clause license. The test font `tests/NSkia.Tests/Assets/fonts/DejaVuSans.ttf`
+is under the Bitstream Vera license (see the file next to it).

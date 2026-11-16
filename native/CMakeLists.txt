@@ -53,7 +53,8 @@ target_include_directories(nskia PRIVATE
   "${NSKIA_SKIA_DIR}/include/third_party/vulkan")
 target_compile_options(nskia PRIVATE
   -fno-rtti -fno-exceptions -fvisibility=hidden -fvisibility-inlines-hidden
-  -ffunction-sections -fdata-sections -D_GLIBCXX_USE_CXX11_ABI=0 -Wno-attributes ${_defines})
+  -ffunction-sections -fdata-sections -D_GLIBCXX_USE_CXX11_ABI=0 -Wno-attributes ${_defines}
+  $<$<CXX_COMPILER_ID:Clang>:-Wno-unknown-attributes>)
 if(NSKIA_RID STREQUAL "linux-arm64")
   target_compile_options(nskia PRIVATE -mno-outline-atomics)
 endif()
