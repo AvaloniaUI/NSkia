@@ -32,12 +32,16 @@ sealed class PatternSet<T>
     public IEnumerable<string> Patterns => _entries.Select(e => e.Pattern);
 
     /// <summary>
-    /// Patterns are C++ qualified names. "*" matches any run of characters. A pattern without "("
-    /// matches every overload; a pattern with "(" is compared against "name(param types)".
+    /// Patterns are C++ qualified names. "*" in the name matches any run of characters. A pattern without "("
+    /// matches every overload; a pattern with "(" is compared against "name(param types)", where "*" is a pointer.
     /// </summary>
     static Regex Compile(string pattern)
     {
-        var escaped = Regex.Escape(pattern).Replace("\\*", ".*");
+        // "*" is a wildcard in the name; inside "(...)" it is a pointer, matched literally.
+        var paren = pattern.IndexOf('(');
+        var name = paren < 0 ? pattern : pattern.Substring(0, paren);
+        var parameters = paren < 0 ? "" : pattern.Substring(paren);
+        var escaped = Regex.Escape(name).Replace("\\*", ".*") + Regex.Escape(parameters);
         return new Regex("^" + escaped + "$", RegexOptions.CultureInvariant);
     }
 

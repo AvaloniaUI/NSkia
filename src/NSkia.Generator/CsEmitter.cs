@@ -178,11 +178,14 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
             }
         }
         EmitMembers(sb, c, members, level + 1);
+        if (builder.OperatorDecls.TryGetValue(c, out var operators))
+            foreach (var decl in operators)
+                foreach (var line in decl.Split('\n'))
+                    sb.AppendLine($"{ii}{line}");
         foreach (var n in c.Nested.OrderBy(n => n.CsName, StringComparer.Ordinal))
             EmitType(sb, n, module, level + 1);
         sb.AppendLine($"{i}}}");
         sb.AppendLine();
-        _ = ii;
     }
 
     void EmitLifetime(StringBuilder sb, ClassModel c, int level, List<MemberModel> members)
@@ -549,7 +552,7 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
             sb.AppendLine();
             return;
         }
-        var mods = "public " + (cs.IsStatic ? "static " : "") + (cs.IsNew ? "new " : "") + (cs.ReadonlyStructMember && !cs.IsStatic ? "readonly " : "");
+        var mods = cs.Visibility + " " + (cs.IsStatic ? "static " : "") + (cs.IsNew ? "new " : "") + (cs.ReadonlyStructMember && !cs.IsStatic ? "readonly " : "");
         if (cs.Cacheable && cs.Params.Count == 0)
         {
             sb.AppendLine($"{i}{mods}{cs.ReturnType} {name}()");

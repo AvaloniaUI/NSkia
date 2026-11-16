@@ -130,6 +130,9 @@ sealed class ModelRegistry
     /// <summary>Header paths that belong to no module but whose enums are bound as integers (the Vulkan headers).</summary>
     public Func<CppAst.CppEnum, bool> IsForeignEnum { get; set; } = _ => false;
 
+    /// <summary>Structs from the same headers (VkPhysicalDeviceFeatures2): only pointers to them are bound, as nint.</summary>
+    public Func<CppAst.CppClass, bool> IsForeignClass { get; set; } = _ => false;
+
     public void AddClass(string name, ClassModel model) => _classes[name] = model;
     public void AddEnum(EnumModel model) => _enums[model.CppName] = model;
     public void MarkDefined(string name) => _definedAnywhere.Add(name);

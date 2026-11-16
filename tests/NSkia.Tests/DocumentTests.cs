@@ -1,0 +1,114 @@
+namespace NSkia.Tests;
+
+/// <summary>PDF and multi-picture documents.</summary>
+public class DocumentTests
+{
+    static void DrawPage(SkCanvas canvas, SkPaint paint, int page)
+    {
+        paint.Color = SkColor.FromRgb((byte)(40 * page), 100, 200);
+        canvas.DrawRect(new SkRect { Left = 10, Top = 10, Right = 190, Bottom = 90 }, paint);
+    }
+
+    [Fact]
+    public void Pdf_document_has_pages()
+    {
+        using var stream = new SkDynamicMemoryWStream();
+        using (var metadata = SkPDF.JPEG.MetadataWithCallbacks())
+        using (var document = (metadata.Title = "NSkia test") is { } && SkPDF.MakeDocument(stream, metadata) is { } doc ? doc : throw new InvalidOperationException("SkPDF::MakeDocument failed"))
+        using (var paint = new SkPaint())
+        {
+            for (var page = 0; page < 2; page++)
+            {
+                var canvas = document.BeginPage(200, 100) ?? throw new InvalidOperationException("beginPage failed");
+                DrawPage(canvas, paint, page);
+                document.EndPage();
+            }
+            document.Close();
+        }
+        using var data = stream.DetachAsData() ?? throw new InvalidOperationException();
+        var text = System.Text.Encoding.ASCII.GetString(data.AsSpan());
+        Assert.StartsWith("%PDF-", text);
+        Assert.Contains("/Count 2", text);
+        Assert.Contains("%%EOF", text);
+    }
+
+    [Fact]
+    public void Multi_picture_document_calls_onEndPage_and_reads_back()
+    {
+        using var stream = new SkDynamicMemoryWStream();
+        var ended = new List<nint>();
+        using (var document = SkMultiPictureDocument.Make(stream, null, ended, static (list, picture) => list.Add(picture)) ?? throw new InvalidOperationException())
+        using (var paint = new SkPaint())
+        {
+            for (var page = 0; page < 3; page++)
+            {
+                DrawPage(document.BeginPage(200, 100)!, paint, page);
+                document.EndPage();
+            }
+            document.Close();
+        }
+        Assert.Equal(3, ended.Count);
+        Assert.All(ended, p => Assert.NotEqual(0, p));
+        using var data = stream.DetachAsData()!;
+        using var input = SkMemoryStream.MakeCopy(data.AsSpan())!;
+        Assert.Equal(3, SkMultiPictureDocument.ReadPageCount(input));
+    }
+}
+
+/// <summary>Operators, indexers and the methods of bound specializations.</summary>
+public class OperatorTests
+{
+    [Fact]
+    public void Point_arithmetic()
+    {
+        var a = new SkPoint { X = 1, Y = 2 };
+        var b = new SkPoint { X = 10, Y = 20 };
+        Assert.Equal(new SkPoint { X = 11, Y = 22 }, a + b);
+        Assert.Equal(new SkPoint { X = 9, Y = 18 }, b - a);
+        Assert.Equal(new SkPoint { X = -1, Y = -2 }, -a);
+        Assert.Equal(new SkPoint { X = 2, Y = 4 }, a * 2);
+        Assert.True(a == new SkPoint { X = 1, Y = 2 });
+    }
+
+    [Fact]
+    public void Matrix_indexer_reads_and_writes()
+    {
+        var m = SkMatrix.Scale(3, 4);
+        Assert.Equal(3, m[0]);
+        Assert.Equal(4, m[4]);
+        m[2] = 7;
+        Assert.Equal(7, m.MapPoint(new SkPoint()).X);
+    }
+
+    [Fact]
+    public void Value_class_equality_uses_the_native_operator()
+    {
+        using var a = new SkPaint { Color = SkColor.FromRgb(1, 2, 3) };
+        using var b = new SkPaint { Color = SkColor.FromRgb(1, 2, 3) };
+        Assert.True(a == b);
+        Assert.True(a.Equals(b));
+        b.StrokeWidth = 5;
+        Assert.True(a != b);
+        Assert.False(a == null);
+    }
+
+    [Fact]
+    public void Color4f_methods_and_operators()
+    {
+        var c = SkColor4f.FromColor(SkColor.FromArgb(255, 255, 0, 0));
+        Assert.Equal(1f, c.R);
+        Assert.Equal(SkColor.FromArgb(255, 255, 0, 0), c.ToSkColor());
+        var half = c * 0.5f;
+        Assert.Equal(0.5f, half.R);
+        Assert.True(c.IsOpaque);
+        Assert.Equal(1f, c[0]);
+    }
+
+    [Fact]
+    public void Vulkan_struct_pointers_are_nint()
+    {
+        using var context = new Gpu.Vulkan.VulkanBackendContext();
+        context.DeviceFeatures = 0x1234;
+        Assert.Equal(0x1234, context.DeviceFeatures);
+    }
+}

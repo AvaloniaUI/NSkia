@@ -38,6 +38,7 @@ sealed class CsMethod
     public bool Cacheable { get; set; }
     public ReturnPlan? Ret { get; set; }
     public bool IsPrimary { get; set; } = true;
+    public string Visibility { get; set; } = "public";
     public List<string> TypeParams { get; } = new();
 
     /// <summary>Overload identity: name plus parameter types (C# cannot overload on in/ref/out alone).</summary>
@@ -67,6 +68,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             }
         }
         foreach (var cls in registry.Classes.Where(c => c.IsBound)) BuildLifetime(cls);
+        FinishIndexers();
         foreach (var owner in registry.Classes.Cast<TypeModel>().Concat(registry.StaticClasses.Values))
             ResolveCollisions(owner);
         foreach (var cls in registry.Classes.Where(c => c.IsBound && (c.IsObject || c.IsStruct))) PromoteProperties(cls);
@@ -104,8 +106,17 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         if ((fn.Flags & CppFunctionFlags.Deleted) != 0) throw new UnsupportedException("deleted function");
         if (fn.TemplateParameters.Count > 0) throw new UnsupportedException("function template");
         if ((fn.Flags & CppFunctionFlags.Variadic) != 0) throw new UnsupportedException("variadic function");
+        OperatorInfo? op = null;
         if (fn.Name.StartsWith("operator", StringComparison.Ordinal))
-            throw new UnsupportedException("operator overload");
+        {
+            op = ClassifyOperator(m, fn);
+            if (op == null) return;
+            if (op.Kind == "indexset")
+            {
+                BuildIndexSetter(m, fn, op);
+                return;
+            }
+        }
         if (fn.Parameters.Any(p => p.Type is CppUnexposedType u && u.Name.Contains("...")))
             throw new UnsupportedException("parameter pack");
 
@@ -171,7 +182,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         while (k > 0 && DefaultOf(fn.Parameters[k - 1]) != null) k--;
         var allSimple = Enumerable.Range(k, n - k).All(i => ps[i].RawOmitArgs != null);
 
-        var name = CsName(m);
+        var name = op?.Helper ?? CsName(m);
         if (allSimple)
         {
             var thunk = MakeThunk(m, ps, ret, n, overloadAware: true);
@@ -190,6 +201,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
                 AddCsMethods(m, name, thunk, ps.Take(a).ToList(), ret, a, useDefaults: false);
             }
         }
+        if (op != null) RegisterOperator(m, op);
     }
 
     void ApplyNullability(MemberModel m, ReturnPlan ret)
@@ -259,6 +271,28 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         }
 
         var fnType = t is TPtr { Elem: TFnPtr pf } ? pf : (TFnPtr)t;
+        static bool Spellable(TRef r) => r switch
+        {
+            TUnsupported => false,
+            TPtr x => Spellable(x.Elem),
+            TLRef x => Spellable(x.Elem),
+            TRRef x => Spellable(x.Elem),
+            TTemplate x => x.Args.All(Spellable),
+            TFnPtr x => Spellable(x.Ret) && x.Params.All(Spellable),
+            _ => true,
+        };
+        if (!Spellable(fnType)) throw new UnsupportedException("callback with an unsupported type in its signature");
+        if (!Callbacks.IsSupported(fnType.Ret) && fnType.Ret is not TVoid || fnType.Params.Any(a => !Callbacks.IsSupported(a)))
+        {
+            // The signature has no C# unmanaged equivalent (for example an sk_sp return): pass the raw pointer.
+            plan.CParams.Add(($"{fnType.Cpp}*", c));
+            plan.CppArg = c;
+            plan.RawParams.Add(("void*", name));
+            plan.PubParams = [("", "nint", name, null)];
+            plan.RawArgs.Add($"(void*){name}");
+            plan.RawOmitArgs = ["null"];
+            return plan;
+        }
         var oneShot = (p.Name + " " + p.Type.GetDisplayName()).Contains("release", StringComparison.OrdinalIgnoreCase);
         var ctx = fnType.Params.Select((a, i) => (a, i)).Where(x => x.a is TPtr { Elem: TVoid }).Select(x => x.i).DefaultIfEmpty(-1).First();
         var cbSig = ctx >= 0 ? Sig(fnType.Ret, fnType.Params.ToList(), ctx, oneShot) : null;
@@ -325,6 +359,158 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         var t = p.Type;
         while (t is CppQualifiedType q) t = q.ElementType;
         return t is CppArrayType ? null : p.InitExpression;
+    }
+
+    // ------------------------------------------------------------------ operators
+
+    /// <summary>An operator bound to C#: ==/!= on a value class, [] as an indexer, arithmetic on blittable structs.</summary>
+    sealed record OperatorInfo(string Kind, string Token, string Helper, ClassModel Target, bool Unary);
+
+    /// <summary>C# operator declarations and indexers, emitted inside their target type.</summary>
+    public Dictionary<TypeModel, List<string>> OperatorDecls { get; } = new();
+
+    readonly Dictionary<ClassModel, (string Type, string IndexType, string Getter, string? Setter)> _indexers = new();
+
+    static readonly Dictionary<string, string> OperatorNames = new()
+    {
+        ["=="] = "eq", ["!="] = "ne", ["[]"] = "index", ["+"] = "add", ["-"] = "sub", ["*"] = "mul", ["/"] = "div",
+        ["+="] = "add_assign", ["-="] = "sub_assign", ["*="] = "mul_assign", ["/="] = "div_assign",
+    };
+
+    static ClassModel? OperandClass(TRef t) => t switch
+    {
+        TClass c => c.Class,
+        TLRef { Elem: TClass c } => c.Class,
+        _ => null,
+    };
+
+    OperatorInfo? ClassifyOperator(MemberModel m, CppFunction fn)
+    {
+        var token = fn.Name.Substring("operator".Length).Trim();
+        if (!OperatorNames.ContainsKey(token)) throw new UnsupportedException("operator overload");
+        var member = m.Kind == MemberKind.Method;
+        var operands = new List<TRef>();
+        if (member) operands.Add(new TClass((ClassModel)m.Owner));
+        operands.AddRange(fn.Parameters.Select(p => _types.Resolve(p.Type).Type));
+        var classes = operands.Select(OperandClass).ToList();
+        bool IsStruct(ClassModel? c) => c is { Kind: ClassKind.Blittable };
+        var helper = $"__op_{OperatorNames[token]}";
+
+        if (token is "+=" or "-=" or "*=" or "/=")
+        {
+            if (classes.Any(IsStruct))
+            {
+                m.Fail(DeclState.Manual, "C# derives compound assignment from the binary operator");
+                return null;
+            }
+            throw new UnsupportedException("operator overload");
+        }
+        if (token is "==" or "!=")
+        {
+            if (operands.Count != 2 || classes[0] == null || classes[0] != classes[1]) throw new UnsupportedException("operator overload");
+            var target = classes[0]!;
+            if (target.CppName == "SkString") throw new UnsupportedException("SkString parameters are C# strings; use string equality");
+            if (target.Kind is ClassKind.Blittable or ClassKind.Mirror)
+            {
+                m.Fail(DeclState.Manual, "byte-wise ==, != and Equals of the C# struct");
+                return null;
+            }
+            if (token == "!=")
+            {
+                m.Fail(DeclState.Manual, "C# != is the negation of ==");
+                return null;
+            }
+            return new OperatorInfo("eq", "==", helper, target, false);
+        }
+        if (token == "[]")
+        {
+            if (!member || fn.Parameters.Count != 1 || operands[1] is not TPrim { IsBool: false }) throw new UnsupportedException("operator overload");
+            var (ret, _) = _types.Resolve(fn.ReturnType);
+            var owner = (ClassModel)m.Owner;
+            if (m.IsConstMethod && ret is TPrim or TEnum) return new OperatorInfo("index", "[]", "__op_index", owner, false);
+            if (!m.IsConstMethod && ret is TLRef { ConstElem: false, Elem: TPrim or TEnum }) return new OperatorInfo("indexset", "[]", "__op_index_set", owner, false);
+            throw new UnsupportedException("operator overload");
+        }
+        // Arithmetic: at least one operand is a blittable struct, which hosts the C# operator.
+        if (!(operands.Count == 2 || operands.Count == 1 && token == "-")) throw new UnsupportedException("operator overload");
+        var host = classes.FirstOrDefault(IsStruct) ?? throw new UnsupportedException("operator overload");
+        return new OperatorInfo("arith", token, operands.Count == 1 ? "__op_neg" : helper, host, operands.Count == 1);
+    }
+
+    void BuildIndexSetter(MemberModel m, CppFunction fn, OperatorInfo op)
+    {
+        var owner = (ClassModel)m.Owner;
+        var (indexType, _) = _types.Resolve(fn.Parameters[0].Type);
+        var (ret, _) = _types.Resolve(fn.ReturnType);
+        var elem = ((TLRef)ret).Elem;
+        var index = Marshal.Param(indexType, "index", 0, null, null);
+        var value = Marshal.Param(elem, "value", 1, null, null);
+        var plan = new ReturnPlan { CppBody = _ => $"(*self)[{index.CppArg}] = {value.CppArg};" };
+        var thunk = MakeThunk(m, [index, value], plan, 1, overloadAware: true, suffix: "_set");
+        var cs = Emit(m, op.Helper, thunk, [index, value], [], plan, false, false);
+        cs.Visibility = "internal";
+        var existing = _indexers.GetValueOrDefault(owner);
+        _indexers[owner] = (existing.Type ?? value.PubType, existing.IndexType ?? index.PubType, existing.Getter, op.Helper);
+    }
+
+    void RegisterOperator(MemberModel m, OperatorInfo op)
+    {
+        var cs = m.CsMethods.FirstOrDefault(c => c.Name == op.Helper && c.IsPrimary);
+        if (cs == null) return;
+        foreach (var c in m.CsMethods) c.Visibility = "internal";
+        var target = op.Target;
+        var t = target.CsFullName;
+        string Call(string args) => cs.IsStatic
+            ? (m.Owner == target ? "" : m.Owner.CsFullName + ".") + $"{cs.Name}({args})"
+            : throw new InvalidOperationException();
+        var decls = OperatorDecls.TryGetValue(target, out var list) ? list : OperatorDecls[target] = new List<string>();
+        switch (op.Kind)
+        {
+            case "index":
+            {
+                var existing = _indexers.GetValueOrDefault(target);
+                _indexers[target] = (cs.ReturnType, cs.Params[0].Type, cs.Name, existing.Setter);
+                return;
+            }
+            case "eq":
+                if (decls.Any(d => d.Contains("operator ==", StringComparison.Ordinal))) return;
+                var eq = cs.IsStatic ? Call("left, right") : "left.__op_eq(right)";
+                decls.Add($"/// <summary>Value equality (C++ <c>operator==</c>).</summary>\npublic static bool operator ==({t}? left, {t}? right) => ReferenceEquals(left, right) || (left is not null && right is not null && {eq});");
+                decls.Add($"/// <summary>Value inequality (C++ <c>operator==</c>).</summary>\npublic static bool operator !=({t}? left, {t}? right) => !(left == right);");
+                decls.Add($"/// <summary>Value equality (C++ <c>operator==</c>).</summary>\npublic override bool Equals(object? obj) => obj is {t} other && this == other;");
+                decls.Add("/// <summary>A constant: the native object is mutable, so its value cannot key a hash table.</summary>\npublic override int GetHashCode() => 0;");
+                return;
+            case "arith":
+            {
+                var ps = cs.Params.Select(p => p.Type).ToList();
+                string decl;
+                if (op.Unary)
+                    decl = cs.IsStatic
+                        ? $"public static {cs.ReturnType} operator -({ps[0]} value) => {Call("value")};"
+                        : $"public static {cs.ReturnType} operator -({t} value) => value.{cs.Name}();";
+                else if (cs.IsStatic)
+                    decl = $"public static {cs.ReturnType} operator {op.Token}({ps[0]} left, {ps[1]} right) => {Call("left, right")};";
+                else
+                    decl = $"public static {cs.ReturnType} operator {op.Token}({t} left, {ps[0]} right) => left.{cs.Name}(right);";
+                var key = decl.Substring(0, decl.IndexOf("=>", StringComparison.Ordinal));
+                if (decls.Any(d => d.StartsWith(key, StringComparison.Ordinal) || d.Contains("\n" + key, StringComparison.Ordinal))) return;
+                decls.Add($"/// <summary>C++ <c>{Xml(m.Signature)}</c>.</summary>\n{decl}");
+                return;
+            }
+        }
+    }
+
+    static string Xml(string s) => s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
+    void FinishIndexers()
+    {
+        foreach (var (cls, (type, indexType, getter, setter)) in _indexers)
+        {
+            if (getter == null) continue;
+            var decls = OperatorDecls.TryGetValue(cls, out var list) ? list : OperatorDecls[cls] = new List<string>();
+            var set = setter != null ? $" set => {setter}(index, value);" : "";
+            decls.Add($"/// <summary>C++ <c>operator[]</c>.</summary>\npublic {type} this[{indexType} index] {{ get => {getter}(index);{set} }}");
+        }
     }
 
     static bool IsSelfType(CppType t, ClassModel owner)
@@ -440,7 +626,9 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             _ => "",
         };
         var name = m.Kind == MemberKind.Constructor ? "new" : m.Fn?.Name ?? m.Field!.Name;
-        return scope.Length > 0 ? $"nskia_{scope}_{name}" : $"nskia_{Naming.CIdent(m.CppQualified)}";
+        if (name.StartsWith("operator", StringComparison.Ordinal) && OperatorNames.TryGetValue(name.Substring(8).Trim(), out var opName))
+            name = "op_" + opName;
+        return scope.Length > 0 ? $"nskia_{scope}_{name}" : $"nskia_{Naming.CIdent(m.CppQualified.Replace(m.Fn!.Name, name))}";
     }
 
     bool IsOverloaded(MemberModel m)
@@ -500,7 +688,8 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
                 : owner.IsRefCounted ? $"sk_make_sp<{owner.CppName}>({args}).release()"
                 : $"new {owner.CppName}({args})";
         else if (m.Kind == MemberKind.FreeFunction)
-            call = $"{m.CppCallee}({args})";
+            // Friend operators defined in a class are found only by argument-dependent lookup.
+            call = m.Fn!.Name.StartsWith("operator", StringComparison.Ordinal) ? $"{m.Fn.Name}({args})" : $"{m.CppCallee}({args})";
         else if (m.Kind is MemberKind.Constant or MemberKind.StaticField)
             call = m.CppCallee;
         else if (m.Kind == MemberKind.StaticMethod)
@@ -857,6 +1046,22 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             }
             return;
         }
+        if (type is TPtr { Elem: TFnPtr } && !isConst)
+        {
+            // A C function pointer field: a raw setter, and a getter that returns the pointer as nint.
+            var getRet = new ReturnPlan
+            {
+                CRet = "void*", RawRet = "nint", PubType = "nint",
+                CppBody = call => $"return reinterpret_cast<void*>({call});",
+                CsCall = c => $"var __r = {c};", CsReturn = "__r",
+            };
+            var getThunk = MakeFieldThunk(m, getRet, "_get_" + f.Name, call: $"self->{f.Name}", isGetter: true, null);
+            Emit(m, "Get" + Naming.Field(f.Name), getThunk, [], [], getRet, false, false);
+            var fnPlan = CallbackParam(type, new CppParameter(f.Type, "callback"), 0);
+            var setThunk = MakeFieldThunk(m, new ReturnPlan(), "_set_" + f.Name, call: null, isGetter: false, fnPlan);
+            Emit(m, "Set" + Naming.Field(f.Name), setThunk, [fnPlan], [], new ReturnPlan(), false, false);
+            return;
+        }
         if (type is TTemplate { Kind: "unique_ptr" or "function" }) throw new UnsupportedException($"{((TTemplate)type).Kind} field");
         if (type is TLRef) throw new UnsupportedException("reference field");
         if (type is TPtr { Elem: TPrim { IsChar: true } }) throw new UnsupportedException("const char* field (the pointer would dangle)");
@@ -1078,7 +1283,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             foreach (var f in cls.Fields.Where(f => f.IsPublic)) nestedNames.Add(f.CsName);
         var usedNames = methods.Select(c => c.Name).Concat(cls.Members.SelectMany(m => m.CsMethods).Where(c => c.PropertyName != null).Select(c => c.PropertyName!)).ToHashSet();
 
-        bool IsGetterShape(CsMethod c) => c.IsPrimary && c.Params.Count == 0 && c.ReturnType != "void" && c.Ret is { IsCheapForProperty: true }
+        bool IsGetterShape(CsMethod c) => c.IsPrimary && !c.Name.StartsWith("__op_", StringComparison.Ordinal) && c.Params.Count == 0 && c.ReturnType != "void" && c.Ret is { IsCheapForProperty: true }
                                           && (c.Member.IsConstMethod || config.ForceProperty.Contains(c.Member.CppQualified));
 
         foreach (var getter in methods.Where(IsGetterShape).ToList())

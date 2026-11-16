@@ -38,6 +38,7 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
     public void Collect(IReadOnlyList<(ModuleConfig Module, CppCompilation Compilation)> compilations)
     {
         registry.IsForeignEnum = e => RelativeHeader(e) is { } h && h.StartsWith("include/third_party/vulkan/", StringComparison.Ordinal);
+        registry.IsForeignClass = c => RelativeHeader(c) is { } h && h.StartsWith("include/third_party/vulkan/", StringComparison.Ordinal);
         foreach (var (_, c) in compilations) MarkDefinitions(c);
         foreach (var (m, c) in compilations) Walk(c, m, c);
         foreach (var (m, c) in compilations) CollectSpecializations(c, m);
@@ -137,6 +138,8 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
             {
                 var header = RelativeHeader(f);
                 if (ModuleFor(header) != module) continue;
+                // A friend that is not an operator is reachable only from its class; it is not public API.
+                if (f.IsFriend && !f.Name.StartsWith("operator", StringComparison.Ordinal)) continue;
                 var key = Qualified(parent, f.Name) + "(" + string.Join(",", f.Parameters.Select(p => p.Type.GetDisplayName())) + ")";
                 if (_seenFunctions.Add(key)) _freeFunctions.Add((f, module, header!, parent));
             }
@@ -175,6 +178,18 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
             model.CsName = csName;
             registry.AddClass(td.FullName, model);
             registry.AddClass(spec.FullName, model);
+            // Inside the template, the class refers to itself by its template name.
+            if (spec.SpecializedTemplate is { } template)
+            {
+                registry.AddClass(template.FullName, model);
+                var parameters = string.Join(", ", template.TemplateParameters.Select(p => p switch
+                {
+                    CppTemplateParameterNonType nt => nt.Name,
+                    CppTemplateParameterType tt => tt.Name,
+                    _ => p.GetDisplayName(),
+                }));
+                registry.AddClass($"{template.FullName}<{parameters}>", model);
+            }
         }
         foreach (var c in container.Classes) CollectSpecializations(c, module);
         if (container is ICppGlobalDeclarationContainer g)
@@ -235,7 +250,7 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
 
     static bool IsSelfRef(CppType t, CppClass c, bool requireConst)
     {
-        if (t is not CppReferenceType r) return false;
+        if (t is not CppReferenceType { IsRValue: false } r) return false;
         var e = r.ElementType;
         var isConst = false;
         if (e is CppQualifiedType q) { isConst = q.Qualifier == CppTypeQualifier.Const; e = q.ElementType; }
@@ -243,7 +258,8 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
     }
 
     static bool IsSelfRvalue(CppType t, CppClass c) =>
-        t is CppUnexposedType u && u.Name.Replace(" ", "") == c.FullName.Replace(" ", "") + "&&";
+        t is CppReferenceType { IsRValue: true } r && (r.ElementType is CppClass ec && ec.FullName == c.FullName)
+        || t is CppUnexposedType u && u.Name.Replace(" ", "") == c.FullName.Replace(" ", "") + "&&";
 
     static IEnumerable<CppField> InstanceFields(CppClass c) => c.Fields.Where(f => f.StorageQualifier != CppStorageQualifier.Static);
 
@@ -506,7 +522,18 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
 
     void CollectMembers(ClassModel cls)
     {
-        if (cls.IsSpecialization) return;
+        if (cls.IsSpecialization)
+        {
+            // A bound specialization gets the methods of its primary template.
+            foreach (var f in cls.FieldSource!.Functions)
+            {
+                if (!IsPublic(f.Visibility) || f.Name.StartsWith("operator", StringComparison.Ordinal) && f.Name.Contains('=') && !f.Name.Contains("=="))
+                    continue;
+                var kind = f.StorageQualifier == CppStorageQualifier.Static ? MemberKind.StaticMethod : MemberKind.Method;
+                AddMember(cls, kind, f, null, cls.CppName + "::" + f.Name, f.Name);
+            }
+            return;
+        }
         var c = cls.Cpp;
         if (c.Constructors.Count == 0 && cls.HasPublicDefaultCtor && cls.Kind is ClassKind.ValueClass or ClassKind.Owned or ClassKind.Blittable)
         {

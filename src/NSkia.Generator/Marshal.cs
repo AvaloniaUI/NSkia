@@ -171,19 +171,24 @@ static class Marshal
             case TLRef { Elem: TClass cls } r:
                 ClassByRef(plan, cls.Class, r.ConstElem, name, c);
                 break;
-            case TRRef { Elem: TClass cls }:
-                RequireBound(cls.Class);
-                if (cls.Class.Kind != ClassKind.ValueClass && cls.Class.Kind != ClassKind.Blittable)
-                    throw new UnsupportedException("rvalue reference to " + cls.Class.CppName);
-                ClassByValue(plan, cls.Class, name, c);
-                if (cls.Class.Kind == ClassKind.ValueClass)
-                {
-                    plan.CParams[0] = ($"{cls.Class.CppName}*", c);
-                    plan.CppArg = $"std::move(*{c})";
-                }
+            case TLRef { Elem: TOpaque o } r:
+                plan.CParams.Add(((r.ConstElem ? "const " : "") + o.Name + "*", c));
+                plan.CppArg = $"*{c}";
+                plan.RawParams.Add(("nint", name));
+                plan.PubType = "nint";
+                plan.RawArgs.Add(name);
                 break;
-            case TRRef { Elem: TTemplate t } when t.Kind is "sk_sp" or "unique_ptr":
-                return Param(t, cppName, index, defaultExpr, csDefaultHint);
+            case TRRef rr when rr.Elem is not TLRef and not TRRef:
+            {
+                // T&&: marshal T, then move the temporary (or the copy on the C# side) into the call.
+                if (rr.Elem is TClass { Class.Kind: not (ClassKind.ValueClass or ClassKind.Blittable or ClassKind.Mirror) } oc)
+                    throw new UnsupportedException("rvalue reference to " + oc.Class.CppName);
+                var moved = Param(rr.Elem, cppName, index, defaultExpr, csDefaultHint);
+                if (rr.Elem is TClass && moved.CParams.Count > 0 && moved.CParams[0].Type.StartsWith("const ", StringComparison.Ordinal))
+                    moved.CParams[0] = (moved.CParams[0].Type.Substring("const ".Length), moved.CParams[0].Name);
+                moved.CppArg = $"std::move({moved.CppArg})";
+                return moved;
+            }
             case TLRef { Elem: TTemplate t } r when r.ConstElem && t.Kind is "sk_sp" or "string" or "vector" or "optional" or "function" or "u16string" or "span":
                 return Param(t, cppName, index, defaultExpr, csDefaultHint);
             case TLRef { Elem: TTemplate t } r when !r.ConstElem && t.Kind is "vector" or "string":

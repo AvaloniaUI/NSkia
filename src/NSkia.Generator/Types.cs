@@ -178,7 +178,7 @@ sealed class TypeResolver(ModelRegistry registry)
             case CppReferenceType r:
             {
                 var (elem, c) = Resolve(r.ElementType, null);
-                return (new TLRef(elem, c), false);
+                return r.IsRValue ? (new TRRef(elem), false) : (new TLRef(elem, c), false);
             }
             case CppArrayType a:
             {
@@ -228,7 +228,7 @@ sealed class TypeResolver(ModelRegistry registry)
         }
         var model = registry.FindClass(full);
         if (model != null) return new TClass(model);
-        if (registry.IsNeverDefined(full)) return new TOpaque(full);
+        if (registry.IsNeverDefined(full) || registry.IsForeignClass(c)) return new TOpaque(full);
         return new TUnsupported(full, $"type {full} is not bound");
     }
 

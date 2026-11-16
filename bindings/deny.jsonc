@@ -7,6 +7,9 @@
     "GrDirectContexts::MakeGL(const GrContextOptions&)": "uses the native GL interface; pass an interface",
     "GrDirectContexts::MakeGL()": "uses the native GL interface; pass an interface",
     "SkExecutor": "SkExecutor is out of scope for v1",
+    "SkPDF::MakeDocument(SkWStream*)": "aborts without JPEG callbacks; pass SkPDF.JPEG.MetadataWithCallbacks()",
+    "SkColor4f::unpremul": "only valid for premultiplied colors (SkPMColor4f)",
+    "SkColor4f::FromPMColor": "only instantiated for premultiplied colors (SkPMColor4f)",
     "GrGLInterfaces::MakeWebGL": "not in the Linux archives (WebGL only)",
 
     // Declared by the headers but not compiled into the Linux archives (-z defs finds these).
