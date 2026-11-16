@@ -9,6 +9,9 @@ namespace NSkia.Interop
     {
         public static unsafe partial class Manual
         {
+            [LibraryImport(Library, EntryPoint = "nskia_manual_VulkanMemoryAllocators_Make")]
+            public static partial nint VulkanMemoryAllocators_Make(nint backendContext, byte threadSafe);
+
             [LibraryImport(Library, EntryPoint = "nskia_manual_graphite_Context_readPixels")]
             public static partial byte graphite_Context_readPixels(nint context, nint surface, SkImageInfoTwin* dstInfo, void* pixels, nuint rowBytes, int srcX, int srcY);
         }
@@ -59,7 +62,21 @@ namespace NSkia.Gpu.Vulkan
                 MaxAPIVersion = maxApiVersion,
             };
             ctx.SetGetProcAddresses(getInstanceProcAddr, getDeviceProcAddr);
+            using var allocator = CreateDefaultMemoryAllocator(ctx);
+            ctx.MemoryAllocator = allocator ?? throw new InvalidOperationException("Could not create the Vulkan memory allocator");
             return ctx;
+        }
+
+        /// <summary>
+        /// Creates Skia's default (VMA) memory allocator for a backend context whose handles and GetProc are set
+        /// (<c>skgpu::VulkanMemoryAllocators::Make</c>). Ganesh and Graphite need one in <see cref="MemoryAllocator"/>.
+        /// </summary>
+        public static VulkanMemoryAllocator? CreateDefaultMemoryAllocator(VulkanBackendContext context, bool threadSafe = true)
+        {
+            ArgumentNullException.ThrowIfNull(context);
+            var r = Native.Manual.VulkanMemoryAllocators_Make(context.Handle, threadSafe ? (byte)1 : (byte)0);
+            GC.KeepAlive(context);
+            return VulkanMemoryAllocator.Adopt(r);
         }
 
         /// <summary>Fills <c>fGetProc</c> from <c>vkGetInstanceProcAddr</c> and <c>vkGetDeviceProcAddr</c> through the std::function adapter.</summary>

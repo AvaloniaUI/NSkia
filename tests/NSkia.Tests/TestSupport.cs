@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using NSkia.Runtime;
 
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
 
 namespace NSkia.Tests;
 
