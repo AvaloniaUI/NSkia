@@ -500,3 +500,4 @@ native/obj/
 !bindings/coverage-baseline.json
 tests/NSkia.Tests/Generated/
 external/skia-src/
+BenchmarkDotNet.Artifacts/

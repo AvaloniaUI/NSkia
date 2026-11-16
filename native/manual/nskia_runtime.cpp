@@ -14,3 +14,10 @@ NSKIA_API void nskia_string_free(nskia_string* s) noexcept { std::free(s); }
 NSKIA_API void nskia_vector_free(nskia_vector* v) noexcept { std::free(v); }
 
 }  // extern "C"
+
+extern "C" {
+
+// Benchmarks: an empty export, to compare the cost of a thunk with the bare P/Invoke transition.
+NSKIA_API void nskia_bench_noop(void*) noexcept {}
+
+}  // extern "C"

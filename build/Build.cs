@@ -90,6 +90,30 @@ partial class Build : NukeBuild
         .DependsOn(Compile)
         .Executes(() => SkiaFetcher.Run("bash", [RootDirectory / "test-headless.sh"], LogInfo));
 
+    Target BenchmarkGate => _ => _
+        .Description("Run the ZeroAlloc benchmarks (short job) and fail if any allocates (spec section 12)")
+        .Executes(() =>
+        {
+            var project = RootDirectory / "benchmarks" / "NSkia.Benchmarks";
+            var artifacts = ArtifactsDirectory / "benchmarks";
+            artifacts.CreateOrCleanDirectory();
+            SkiaFetcher.Run("dotnet", ["run", "-c", "Release", "--project", project, "--", "--anyCategories", "ZeroAlloc",
+                "--job", "short", "--exporters", "json", "--artifacts", artifacts], LogInfo);
+            var failures = new List<string>();
+            foreach (var file in artifacts.GlobFiles("**/*-report-full-compressed.json"))
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+                foreach (var b in doc.RootElement.GetProperty("Benchmarks").EnumerateArray())
+                {
+                    var bytes = b.GetProperty("Memory").GetProperty("BytesAllocatedPerOperation").GetInt64();
+                    var name = b.GetProperty("FullName").GetString();
+                    Log.Information("{Name}: {Bytes} B/op", name, bytes);
+                    if (bytes > 0) failures.Add($"{name} allocates {bytes} B/op");
+                }
+            }
+            if (failures.Count > 0) throw new Exception(string.Join(Environment.NewLine, failures));
+        });
+
     Target Clean => _ => _
         .Executes(() =>
         {
