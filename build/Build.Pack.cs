@@ -35,8 +35,8 @@ partial class Build
     [
         ("linux-x64", ["linux-x64"], "libnskia.so for linux-x64 (glibc 2.31 or newer, needs libfontconfig.so.1)."),
         ("linux-arm64", ["linux-arm64"], "libnskia.so for linux-arm64 (glibc 2.31 or newer, needs libfontconfig.so.1)."),
-        ("win-x64", ["win-x64"], "nskia.dll for win-x64."),
-        ("win-arm64", ["win-arm64"], "nskia.dll for win-arm64."),
+        ("win-x64", ["win-x64"], "libnskia.dll and its ICU data (icudtl.dat) for win-x64."),
+        ("win-arm64", ["win-arm64"], "libnskia.dll and its ICU data (icudtl.dat) for win-arm64."),
         ("osx-x64", ["osx-x64"], "libnskia.dylib for osx-x64 (macOS 11 or newer)."),
         ("osx-arm64", ["osx-arm64"], "libnskia.dylib for osx-arm64 (macOS 11 or newer)."),
         ("android-arm64", ["android-arm64"], "libnskia.so for android-arm64 (API level 24 or newer)."),

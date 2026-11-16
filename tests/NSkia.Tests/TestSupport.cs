@@ -48,10 +48,10 @@ public static class TestAssets
 /// <summary>Live-object counters of a native build with NSKIA_TRACK_LIVE.</summary>
 public static unsafe partial class NativeTracking
 {
-    [LibraryImport("nskia", EntryPoint = "nskia_live_total")]
+    [LibraryImport("libnskia", EntryPoint = "nskia_live_total")]
     private static partial long LiveTotal();
 
-    [LibraryImport("nskia", EntryPoint = "nskia_live_count", StringMarshalling = StringMarshalling.Utf8)]
+    [LibraryImport("libnskia", EntryPoint = "nskia_live_count", StringMarshalling = StringMarshalling.Utf8)]
     private static partial long LiveCount(string type);
 
     public static bool Enabled => LiveTotal() >= 0;

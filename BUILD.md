@@ -4,7 +4,7 @@ NSkia gives .NET slim bindings to [Skia](https://skia.org). The bindings are gen
 `NSkia.Generator` reads the Skia C++ headers with CppAst.NET and writes two outputs from one model:
 
 - C++ `extern "C"` thunks, one per bound C++ function, compiled with the prebuilt static Skia
-  libraries into one native library (`libnskia.so`, `nskia.dll`, `libnskia.dylib`, `libnskia.framework`,
+  libraries into one native library (`libnskia.so`, `libnskia.dll`, `libnskia.dylib`, `libnskia.framework`,
   or static libraries on WebAssembly).
 - C# that calls the thunks through `LibraryImport`, plus wrapper classes that keep Skia's type names
   (`SkCanvas`, `SkPaint`) and use PascalCase members (`DrawRect`).
@@ -16,7 +16,7 @@ C# never calls a mangled C++ symbol. The same managed assembly serves every plat
 | `NSkia` | The managed bindings (`net10.0`, strong-named, trimmable, NativeAOT-compatible). Depends on `NSkia.Native`. |
 | `NSkia.Native` | Depends on every `NSkia.Native.<target>` package. |
 | `NSkia.Native.linux-x64`, `.linux-arm64` | `libnskia.so`. Needs glibc 2.31 or newer and `libfontconfig.so.1`. |
-| `NSkia.Native.win-x64`, `.win-arm64` | `nskia.dll`. |
+| `NSkia.Native.win-x64`, `.win-arm64` | `libnskia.dll` and `icudtl.dat`, the ICU data it loads from its directory. |
 | `NSkia.Native.osx-x64`, `.osx-arm64` | `libnskia.dylib`. macOS 11 or newer. |
 | `NSkia.Native.android-arm64`, `.android-x64` | `libnskia.so`. API level 24 or newer. |
 | `NSkia.Native.ios`, `.tvos` | `libnskia.framework` for devices and simulators. iOS and tvOS 15 or newer. |

@@ -6,15 +6,15 @@ namespace NSkia.Benchmarks;
 
 static unsafe partial class Raw
 {
-    [LibraryImport("nskia", EntryPoint = "nskia_bench_noop")]
+    [LibraryImport("libnskia", EntryPoint = "nskia_bench_noop")]
     public static partial void Noop(nint p);
 
-    [LibraryImport("nskia", EntryPoint = "nskia_bench_noop")]
+    [LibraryImport("libnskia", EntryPoint = "nskia_bench_noop")]
     [SuppressGCTransition]
     public static partial void NoopFast(nint p);
 
     // The same thunk as NSkia's SkPaint.AntiAlias setter, without [SuppressGCTransition].
-    [LibraryImport("nskia", EntryPoint = "nskia_SkPaint_setAntiAlias")]
+    [LibraryImport("libnskia", EntryPoint = "nskia_SkPaint_setAntiAlias")]
     public static partial void SetAntiAliasSlow(nint paint, byte aa);
 }
 

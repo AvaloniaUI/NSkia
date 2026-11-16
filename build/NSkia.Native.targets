@@ -8,13 +8,14 @@
         <_NSkiaHostArch Condition="'$(_NSkiaHostArch)' == ''">x64</_NSkiaHostArch>
         <NSkiaNativeRid Condition="'$(NSkiaNativeRid)' == ''">$(_NSkiaHostOs)-$(_NSkiaHostArch)</NSkiaNativeRid>
         <NSkiaNativeFile Condition="$(NSkiaNativeRid.StartsWith('osx-'))">libnskia.dylib</NSkiaNativeFile>
-        <NSkiaNativeFile Condition="$(NSkiaNativeRid.StartsWith('win-'))">nskia.dll</NSkiaNativeFile>
+        <NSkiaNativeFile Condition="$(NSkiaNativeRid.StartsWith('win-'))">libnskia.dll</NSkiaNativeFile>
         <NSkiaNativeFile Condition="'$(NSkiaNativeFile)' == ''">libnskia.so</NSkiaNativeFile>
         <NSkiaNativeLibrary>$(MSBuildThisFileDirectory)../native/out/$(NSkiaNativeRid)/$(NSkiaNativeFile)</NSkiaNativeLibrary>
     </PropertyGroup>
 
     <ItemGroup Condition="Exists('$(NSkiaNativeLibrary)')">
         <None Include="$(NSkiaNativeLibrary)" Link="$(NSkiaNativeFile)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+        <None Include="$(MSBuildThisFileDirectory)../native/out/$(NSkiaNativeRid)/icudtl.dat" Link="icudtl.dat" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Condition="$(NSkiaNativeRid.StartsWith('win-'))" />
     </ItemGroup>
 
     <Target Name="NSkiaCheckNative" BeforeTargets="Build" Condition="!Exists('$(NSkiaNativeLibrary)')">

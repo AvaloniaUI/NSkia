@@ -80,8 +80,7 @@ namespace NSkia.Runtime
             nint handle;
             var loaded = OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() || OperatingSystem.IsMacCatalyst()
                 ? NativeLibrary.TryLoad("@rpath/libnskia.framework/libnskia", out handle)
-                : NativeLibrary.TryLoad("libnskia.so", assembly, searchPath, out handle) ||
-                  NativeLibrary.TryLoad(Interop.Native.Library, assembly, searchPath, out handle);
+                : NativeLibrary.TryLoad(OperatingSystem.IsWindows() ? "libnskia.dll" : OperatingSystem.IsMacOS() ? "libnskia.dylib" : "libnskia.so", assembly, searchPath, out handle);
             if (!loaded) return 0;
             Verify(handle);
             s_handle = handle;

@@ -42,7 +42,7 @@ partial class Build
     static string[] NativeFiles(string target) => target switch
     {
         _ when target.StartsWith("linux-") || target.StartsWith("android-") => ["libnskia.so"],
-        _ when target.StartsWith("win-") => ["nskia.dll"],
+        _ when target.StartsWith("win-") => ["libnskia.dll", "icudtl.dat"],
         _ when target.StartsWith("osx-") => ["libnskia.dylib"],
         _ when target.StartsWith("browser-wasm-") => ["nskia.a"],
         "maccatalyst" => ["libnskia.framework.zip"],
@@ -170,8 +170,10 @@ partial class Build
             $"-DCMAKE_LINKER={llvm / "bin" / "lld-link.exe"}", $"-DCMAKE_C_COMPILER_TARGET={triple}", $"-DCMAKE_CXX_COMPILER_TARGET={triple}",
             "-DCMAKE_SYSTEM_NAME=Windows", $"-DCMAKE_SYSTEM_PROCESSOR={(arm64 ? "ARM64" : "AMD64")}",
         ], env);
-        File.Copy(obj / "nskia.dll", outDir / "nskia.dll", true);
-        if ((obj / "nskia.pdb").FileExists()) File.Copy(obj / "nskia.pdb", outDir / "nskia.pdb", true);
+        File.Copy(obj / "libnskia.dll", outDir / "libnskia.dll", true);
+        if ((obj / "libnskia.pdb").FileExists()) File.Copy(obj / "libnskia.pdb", outDir / "libnskia.pdb", true);
+        // Skia's Windows ICU loads its data from icudtl.dat next to the library.
+        File.Copy(Path.Combine(libDir, "icudtl.dat"), outDir / "icudtl.dat", true);
     }
 
     /// <summary>The environment of vcvarsall.bat for the target architecture.</summary>
@@ -183,7 +185,13 @@ partial class Build
         var hostArch = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64";
         var spec = hostArch == arch ? arch : $"{hostArch}_{arch}";
         var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var line in Capture("cmd.exe", "/c", $"\"{vcvars}\" {spec} > nul && set"))
+        // cmd.exe does not understand the \" escaping of ArgumentList, so its command line is passed as is.
+        var psi = new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/s /c \"\"{vcvars}\" {spec} > nul && set\"") { RedirectStandardOutput = true };
+        using var process = System.Diagnostics.Process.Start(psi)!;
+        var output = process.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        process.WaitForExit();
+        if (process.ExitCode != 0) throw new Exception($"vcvarsall.bat {spec} exited with {process.ExitCode}");
+        foreach (var line in output.Select(l => l.TrimEnd('\r')))
         {
             var eq = line.IndexOf('=');
             if (eq > 0) env[line[..eq]] = line[(eq + 1)..];
@@ -385,7 +393,7 @@ partial class Build
         }
         else if (target.StartsWith("win-"))
         {
-            var dll = outDir / "nskia.dll";
+            var dll = outDir / "libnskia.dll";
             var readobj = Path.Combine(Environment.GetEnvironmentVariable("NSKIA_LLVM") ?? @"C:\Program Files\LLVM", "bin", "llvm-readobj.exe");
             var lines = Capture(readobj, "--coff-exports", "--coff-imports", dll);
             exported = lines.Select(l => Regex.Match(l, @"^\s*Name: (\S+)$")).Where(m => m.Success).Select(m => m.Groups[1].Value)
