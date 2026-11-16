@@ -37,8 +37,8 @@ namespace NSkia.Interop
 namespace NSkia.Runtime
 {
     /// <summary>
-    /// Loads libnskia.so on the first native call and checks that it was built from the same generated
-    /// bindings as this assembly.
+    /// Loads libnskia.so on the first native call, checks that it was built from the same generated
+    /// bindings as this assembly, and initializes Skia (SkGraphics::Init).
     /// </summary>
     public static unsafe class NativeLoader
     {
@@ -83,6 +83,9 @@ namespace NSkia.Runtime
                 throw new InvalidOperationException(
                     $"Base class {Marshal.PtrToStringUTF8((nint)edge(failed))} is not at offset 0. Add the edge to castEdges in bindings/overrides.jsonc.");
             }
+            // Selects Skia's code for the CPU (SSE4, AVX2, AVX-512 on x64); without it Skia runs its baseline code.
+            var init = (delegate* unmanaged<void>)NativeLibrary.GetExport(handle, "nskia_SkGraphics_Init");
+            init();
         }
     }
 
