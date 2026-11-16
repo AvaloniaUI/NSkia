@@ -50,8 +50,8 @@ static class Naming
     }
 
     /// <summary>
-    /// Enum member names: drop the leading "k", drop a redundant "_EnumName" suffix, drop a "_Suffix"
-    /// shared by every member. The C++ casing is kept otherwise.
+    /// Enum member names: drop the leading "k", drop a redundant "_EnumName" suffix or a "_Suffix" that the enum
+    /// name starts with, drop a "_Suffix" shared by every member. The C++ casing is kept otherwise.
     /// </summary>
     public static List<string> EnumMembers(string enumName, IReadOnlyList<string> members)
     {
@@ -63,6 +63,10 @@ static class Naming
             foreach (var suffix in new[] { "_" + enumName, "_Sk" + enumName.TrimStart('S', 'k') })
                 if (n.EndsWith(suffix, StringComparison.Ordinal) && n.Length > suffix.Length)
                     n = n.Substring(0, n.Length - suffix.Length);
+            // kZeroPixels_AllocFlag in AllocFlags, kPreserveLCDText_SaveLayerFlag in SaveLayerFlagsSet.
+            var last = n.LastIndexOf('_');
+            if (last > 0 && last < n.Length - 1 && enumName.StartsWith(n.Substring(last + 1), StringComparison.Ordinal))
+                n = n.Substring(0, last);
             return n;
         }).ToList();
 

@@ -15,7 +15,11 @@
     "SK_ColorCYAN": "Cyan",
     "SK_ColorMAGENTA": "Magenta"
   },
-  "nullable": [],
+  // "Class::method:param" makes a fixed-size array parameter optional (an empty span passes null).
+  "nullable": [
+    "SkCanvas::drawPatch:colors",
+    "SkColorFilters::TableARGB:tableA", "SkColorFilters::TableARGB:tableR", "SkColorFilters::TableARGB:tableG", "SkColorFilters::TableARGB:tableB"
+  ],
   "nonNull": ["SkSurface::getCanvas"],
   // borrowed | owned | copy | retainedBy:<target>
   "ownership": {},
@@ -33,12 +37,22 @@
     "SkFILEWStream", "SkMemoryStream", "SkPictureRecorder", "SkRegion", "SkRRect", "SkBitmap",
     "skia::textlayout::*"
   ],
-  "spanPairs": {},
+  "spanPairs": {
+    "SkVertices::MakeCopy": "vertexCount=positions,texs,colors;indexCount=indices"
+  },
+  // Structs whose user-written copy assignment copies the bytes (C# structs although not trivially copyable in C++).
+  "blittable": ["SkSamplingOptions"],
   "mirrorStructs": ["SkImageInfo", "SkColorInfo", "SkPixmap"],
   "internedTypes": ["SkColorSpace", "SkTypeface", "SkFontMgr"],
   "forceMethod": [],
   "forceProperty": ["SkSurface::getCanvas"],
   "flagsEnums": [],
+  // Integer parameters, fields and typedefs that take an enum: "Class::method:param", "Class::field" or a typedef.
+  "intEnums": {
+    "SkCanvas::SaveLayerFlags": "SkCanvas::SaveLayerFlagsSet",
+    "SkBitmap::allocPixelsFlags:flags": "SkBitmap::AllocFlags",
+    "SkBitmap::tryAllocPixelsFlags:flags": "SkBitmap::AllocFlags"
+  },
   "staticClassNames": {
     "SkColor.h": "SkColors",
     "SkColors": "SkColors4f",

@@ -390,6 +390,11 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
         }
         else if (config.MirrorStructs.Contains(c.FullName))
             model.Kind = ClassKind.Mirror;
+        else if (config.Blittable.Contains(c.FullName))
+        {
+            model.Kind = ClassKind.Blittable;
+            model.IsTriviallyCopyable = model.IsCopyable = model.IsCopyAssignable = true;
+        }
         else if (!model.IsPolymorphic && model.IsTriviallyCopyable && c.BaseTypes.Count == 0
                  && InstanceFields(c).All(f => !f.IsBitField && IsBlittableFieldType(f.Type, 0, allowPointers: false)))
             model.Kind = ClassKind.Blittable;
@@ -538,7 +543,7 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
         if (c.Constructors.Count == 0 && cls.HasPublicDefaultCtor && cls.Kind is ClassKind.ValueClass or ClassKind.Owned or ClassKind.Blittable)
         {
             // The implicit default constructor is not in the AST; bind it like a declared one.
-            var implicitCtor = new CppFunction(c.Name) { IsConstructor = true, Visibility = CppVisibility.Public, Flags = CppFunctionFlags.Constructor };
+            var implicitCtor = new CppFunction(c.Name) { IsConstructor = true, Visibility = CppVisibility.Public, Flags = CppFunctionFlags.Constructor | CppFunctionFlags.Defaulted };
             AddMember(cls, MemberKind.Constructor, implicitCtor, null, c.FullName + "::" + c.Name, c.FullName);
         }
         foreach (var f in c.Constructors)

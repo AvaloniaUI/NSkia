@@ -18,6 +18,7 @@
     <Project Path="samples/Raster/Raster.csproj" />
     <Project Path="samples/Sdl/Sdl.csproj" />
     <Project Path="samples/Gallery/Gallery.csproj" />
+    <Project Path="samples/Examples/Examples.csproj" />
   </Folder>
   <Project Path="build/_build.csproj">
     <Build Solution="*|Any CPU" Project="false" />

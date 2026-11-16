@@ -44,6 +44,9 @@ sealed class ParamPlan
     /// <summary>A (pointer, length) UTF-8 string that also gets a ReadOnlySpan&lt;byte&gt; overload.</summary>
     public bool IsUtf8Pair { get; set; }
 
+    /// <summary>The element count of a fixed-size array parameter (<c>const SkPoint[4]</c>).</summary>
+    public int? FixedArraySize { get; set; }
+
     /// <summary>A span of value-class wrappers, copied element by element.</summary>
     public bool IsCopiedWrapperSpan { get; set; }
 
@@ -472,6 +475,7 @@ static class Marshal
         plan.RawParams.Add(($"{cs}*", name));
         plan.PubType = arr.ConstElem ? $"global::System.ReadOnlySpan<{cs}>" : $"global::System.Span<{cs}>";
         plan.CsPre.Add($"if ({name}.Length < {arr.Size}) throw new global::System.ArgumentException(\"Expected at least {arr.Size} elements.\", nameof({name}));");
+        plan.FixedArraySize = arr.Size;
         plan.CsFixed.Add($"fixed ({cs}* __p{plan.Index} = {name})");
         plan.RawArgs.Add($"__p{plan.Index}");
     }
@@ -838,6 +842,18 @@ static class Marshal
                 plan.CsReturn = "(nint)__r";
                 plan.IsCheapForProperty = true;
                 return plan;
+            case TPtr { Elem: var e } ptr when e is not TPrim { IsChar: true } && e is not TFnPtr && IsElementBlittable(e):
+            {
+                // T* to a primitive or struct: a ref to the first element (MemoryMarshal.CreateSpan gives a span).
+                var cs = CsElem(e);
+                plan.CRet = $"{CElem(e)}*";
+                plan.CppBody = call => $"return const_cast<{CElem(e)}*>({call});";
+                plan.RawRet = $"{cs}*";
+                plan.PubType = (ptr.ConstElem ? "ref readonly " : "ref ") + cs;
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = "ref *__r";
+                return plan;
+            }
             case TPtr { Elem: TOpaque o } ptr:
                 plan.CRet = "void*";
                 plan.CppBody = call => $"return const_cast<void*>(static_cast<const void*>({call}));";
@@ -881,6 +897,12 @@ static class Marshal
         if (IsSkString(cls) && (!byRef || isConst) && !(owner == cls && byRef))
         {
             TemplateReturn(plan, new TTemplate("string", [], [], "SkString"), ownership, owner, isStatic);
+            return;
+        }
+        if (cls.Kind == ClassKind.Blittable && byRef && !isConst && !isStatic && owner == cls)
+        {
+            // T& to itself (SkMatrix::setScale): a returned copy would drop changes made by chained calls.
+            plan.CppBody = call => $"{call};";
             return;
         }
         switch (cls.Kind)

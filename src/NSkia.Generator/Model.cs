@@ -158,6 +158,9 @@ sealed class MemberModel
     public required ModuleConfig Module { get; init; }
     public required string Header { get; init; }
     public CppFunction? Fn { get; init; }
+
+    /// <summary>A pointer field whose C# setter keeps the assigned wrapper alive in a private field.</summary>
+    public bool RetainsValue { get; set; }
     public CppField? Field { get; init; }
 
     /// <summary>Qualified C++ name: SkCanvas::drawRect, SkSurfaces::Raster.</summary>

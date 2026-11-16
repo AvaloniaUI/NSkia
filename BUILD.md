@@ -43,6 +43,9 @@ More examples are in `samples/`:
 - `samples/Raster`: draws to a raster surface and writes a PNG. It has no windowing dependency.
 - `samples/Sdl`: an SDL3 window with `--backend gl|vulkan|graphite`.
 - `samples/Gallery`: paragraph layout, Skottie and SVG, in a window or with `--headless`.
+- `samples/Examples`: the drawing examples of Skia's `docs/examples`, ported to C#. Browse them in a
+  window, or write one PNG per example with `--headless DIR [REGEX]`. The test project runs every
+  example (`FiddleTests`).
 
 ## API shape
 
@@ -65,6 +68,10 @@ More examples are in `samples/`:
 - Operators: `SkPoint`, `SkColor4f` and the other structs have the C++ arithmetic operators.
   Value classes with `operator==` (`SkPaint`, `SkFont`) compare by value with `==` and `Equals`.
   `operator[]` is an indexer (`matrix[SkMatrix.MScaleX]`).
+- Structs: `new SkMatrix()` and the other structs with a C++ default constructor get that value;
+  `default(SkMatrix)` is all zeros. `SkSamplingOptions` is a struct. `SkMatrix` setters return `void`.
+- Pointer returns of numbers and structs are `ref` returns (`ref uint addr = ref bitmap.GetAddr32(x, y)`).
+- Pointer parameters that Skia documents as "may be nullptr" are optional (`path.IsRect()`).
 - Pointers to Vulkan structs (`VkPhysicalDeviceFeatures2*`) are `nint`.
 - PDF documents need JPEG callbacks: `SkPDF.MakeDocument(stream, SkPDF.JPEG.MetadataWithCallbacks())`.
 - Callbacks: a C function pointer gets an overload that takes `delegate* unmanaged<...>`. When the
@@ -151,4 +158,5 @@ baseline.
 ## License
 
 MIT. Skia is under the BSD 3-Clause license. The test font `tests/NSkia.Tests/Assets/fonts/DejaVuSans.ttf`
-is under the Bitstream Vera license (see the file next to it).
+is under the Bitstream Vera license (see the file next to it). The ports in `samples/Examples/Fiddles` are
+from Skia and under its license (`samples/Examples/LICENSE-skia`).

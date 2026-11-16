@@ -21,6 +21,7 @@
 
     <ItemGroup>
         <Compile Include="../Shared/*.cs" />
+        <Compile Include="../../samples/Examples/Fiddles/*.cs" LinkBase="Fiddles" />
         <None Include="Assets/**/*" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 

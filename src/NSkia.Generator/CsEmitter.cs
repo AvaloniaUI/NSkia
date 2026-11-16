@@ -287,7 +287,7 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
             sb.AppendLine($"{i}/// <summary>This object as its <c>{Xml(b.CppName)}</c> base (a cast thunk; the base is not at offset 0 or is a secondary base).</summary>");
             sb.AppendLine($"{i}public {b.CsFullName} As{b.CsName}() {{ var r = {nativeClass}.cast_{c.CIdent}_{b.CIdent}(Handle); global::System.GC.KeepAlive(this); return {b.CsFullName}.Borrow(r, this)!; }}");
         }
-        foreach (var f in members.Where(m => m.Kind == MemberKind.Field && config.Ownership.TryMatch(m.CppQualified, null, out var o) && o.StartsWith("retainedBy", StringComparison.Ordinal)))
+        foreach (var f in members.Where(m => m.Kind == MemberKind.Field && m.RetainsValue))
             sb.AppendLine($"{i}private object? __retained_{Naming.Field(f.Field!.Name)};");
         sb.AppendLine();
     }

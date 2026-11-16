@@ -86,6 +86,8 @@ sealed class BindingConfig
     public required PatternSet<bool> ForceMethod { get; init; }
     public required PatternSet<bool> ForceProperty { get; init; }
     public required PatternSet<bool> FlagsEnums { get; init; }
+    public required PatternSet<string> IntEnums { get; init; }
+    public required PatternSet<bool> Blittable { get; init; }
     public required PatternSet<string> StaticClassNames { get; init; }
     public required PatternSet<string> BindSpecializations { get; init; }
     public required PatternSet<bool> CastEdges { get; init; }
@@ -123,7 +125,7 @@ sealed class BindingConfig
         CheckKeys(deny, "deny.jsonc", "deny", "manual");
         var o = overridesDoc.RootElement;
         CheckKeys(o, "overrides.jsonc", "rename", "nullable", "nonNull", "ownership", "fastFunctions", "cpuOnlyTypes",
-            "spanPairs", "mirrorStructs", "internedTypes", "forceMethod", "forceProperty", "flagsEnums",
+            "spanPairs", "mirrorStructs", "internedTypes", "forceMethod", "forceProperty", "flagsEnums", "intEnums", "blittable",
             "staticClassNames", "bindSpecializations", "castEdges", "propertyVerbDenylist", "drainReleaseQueue");
 
         return new BindingConfig
@@ -144,6 +146,8 @@ sealed class BindingConfig
             ForceMethod = ListSet(o, "forceMethod"),
             ForceProperty = ListSet(o, "forceProperty"),
             FlagsEnums = ListSet(o, "flagsEnums"),
+            IntEnums = MapSet(o, "intEnums", "overrides.jsonc"),
+            Blittable = ListSet(o, "blittable"),
             StaticClassNames = MapSet(o, "staticClassNames", "overrides.jsonc"),
             BindSpecializations = MapSet(o, "bindSpecializations", "overrides.jsonc"),
             CastEdges = ListSet(o, "castEdges"),
@@ -163,7 +167,7 @@ sealed class BindingConfig
             ("nonNull", NonNull.Unused), ("ownership", Ownership.Unused), ("fastFunctions", FastFunctions.Unused),
             ("cpuOnlyTypes", CpuOnlyTypes.Unused), ("spanPairs", SpanPairs.Unused), ("mirrorStructs", MirrorStructs.Unused),
             ("internedTypes", InternedTypes.Unused), ("forceMethod", ForceMethod.Unused), ("forceProperty", ForceProperty.Unused),
-            ("flagsEnums", FlagsEnums.Unused), ("staticClassNames", StaticClassNames.Unused),
+            ("flagsEnums", FlagsEnums.Unused), ("intEnums", IntEnums.Unused), ("blittable", Blittable.Unused), ("staticClassNames", StaticClassNames.Unused),
             ("bindSpecializations", BindSpecializations.Unused), ("castEdges", CastEdges.Unused),
             ("drainReleaseQueue", DrainReleaseQueue.Unused),
         ];

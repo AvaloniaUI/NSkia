@@ -12,6 +12,9 @@ namespace NSkia.Interop
             [LibraryImport(Library, EntryPoint = "nskia_manual_VulkanMemoryAllocators_Make")]
             public static partial nint VulkanMemoryAllocators_Make(nint backendContext, byte threadSafe);
 
+            [LibraryImport(Library, EntryPoint = "nskia_manual_GrRecordingContext_asDirectContext")]
+            public static partial nint GrRecordingContext_asDirectContext(nint context);
+
             [LibraryImport(Library, EntryPoint = "nskia_manual_graphite_Context_readPixels")]
             public static partial byte graphite_Context_readPixels(nint context, nint surface, SkImageInfoTwin* dstInfo, void* pixels, nuint rowBytes, int srcX, int srcY);
         }
@@ -20,6 +23,17 @@ namespace NSkia.Interop
 
 namespace NSkia.Gpu.Ganesh
 {
+    public partial class GrRecordingContext
+    {
+        /// <summary>This context as a <see cref="GrDirectContext"/>, or null for a recording-only context (<c>asDirectContext</c>).</summary>
+        public GrDirectContext? AsDirectContext()
+        {
+            var r = Native.Manual.GrRecordingContext_asDirectContext(Handle);
+            GC.KeepAlive(this);
+            return GrDirectContext.Borrow(r, this);
+        }
+    }
+
     public partial class GrGLInterface
     {
         /// <summary>

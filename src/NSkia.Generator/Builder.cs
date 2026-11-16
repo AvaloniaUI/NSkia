@@ -106,6 +106,16 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         }
 
         var fn = m.Fn!;
+        NameUnnamedParameters(fn);
+        var docNullable = DocumentedNullable(fn);
+        // Trailing pointers documented as "may be nullptr" act as "= nullptr" defaults.
+        for (var i = fn.Parameters.Count - 1; i >= 0; i--)
+        {
+            var p = fn.Parameters[i];
+            if (p.InitExpression != null) continue;
+            if (!docNullable.Contains(p.Name) || p.Type is not CppPointerType) break;
+            p.InitExpression = new CppRawExpression(CppExpressionKind.CXXNullPtrLiteral) { Text = "nullptr" };
+        }
         if ((fn.Flags & CppFunctionFlags.Deleted) != 0) throw new UnsupportedException("deleted function");
         if (fn.TemplateParameters.Count > 0) throw new UnsupportedException("function template");
         if ((fn.Flags & CppFunctionFlags.Variadic) != 0) throw new UnsupportedException("variadic function");
@@ -160,8 +170,16 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             }
             else
                 ps.Add(Marshal.Param(t, p.Name, i, DefaultOf(p), null));
+            if (IntEnum($"{m.CppQualified}:{p.Name}", p.Type) is { } intEnum) AsEnum(ps[^1], intEnum);
         }
         ApplySpanPairs(m, fn, ps, types);
+        // "Class::method:param" in "nullable": an empty span passes null for a fixed-size array.
+        for (var i = 0; i < ps.Count; i++)
+        {
+            if (ps[i].FixedArraySize is not { } size || !(docNullable.Contains(fn.Parameters[i].Name) || config.Nullable.Contains($"{m.CppQualified}:{fn.Parameters[i].Name}"))) continue;
+            var pname = ps[i].Name;
+            ps[i].CsPre[0] = $"if ({pname}.Length != 0 && {pname}.Length < {size}) throw new global::System.ArgumentException(\"Expected no elements or at least {size}.\", nameof({pname}));";
+        }
         PairCallbackContexts(ps, types);
         if (m.Kind == MemberKind.Constructor && owner!.Fields.Any(f => f.Type is TTemplate { Kind: "span" })
             && types.Any(t => t is TTemplate { Kind: "span" } or TPtr))
@@ -572,6 +590,11 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
     void ApplySpanPairs(MemberModel m, CppFunction fn, List<ParamPlan> ps, List<TRef> types)
     {
         string? configured = config.SpanPairs.TryMatch(m.CppQualified, m.Signature, out var pair) ? pair : null;
+        if (configured != null && configured.Contains('='))
+        {
+            SharedCounts(fn, ps, types, configured);
+            return;
+        }
         for (var i = 0; i + 1 < ps.Count; i++)
         {
             if (types[i] is not TPtr ptr || types[i + 1] is not TPrim countType || countType.IsBool) continue;
@@ -601,7 +624,8 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             if (isVoid)
                 byRule = countName is "length" or "size" or "len" or "byteLength" or "byteSize" || countName.EndsWith("Size", StringComparison.Ordinal) || countName.EndsWith("Length", StringComparison.Ordinal);
             else
-                byRule = Marshal.IsElementBlittable(ptr.Elem) && (CountNames.Contains(countName) || countName.EndsWith("Count", StringComparison.Ordinal) || countName.StartsWith("num", StringComparison.Ordinal));
+                byRule = Marshal.IsElementBlittable(ptr.Elem) && (CountNames.Contains(countName) || countName.EndsWith("Count", StringComparison.Ordinal) && CountNamesPointer(countName, fn.Parameters[i].Name) || countName.StartsWith("num", StringComparison.Ordinal));
+            if (countName.StartsWith("elem", StringComparison.Ordinal) || countName.StartsWith("element", StringComparison.Ordinal)) byRule = false;
             var byConfig = configured != null && configured == $"{fn.Parameters[i].Name},{countName}";
             if (!byRule && !byConfig) continue;
             if (!isVoid && !Marshal.IsElementBlittable(ptr.Elem)) continue;
@@ -615,6 +639,49 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
                 prevPlan.CsPre.Add($"if ({prevPlan.Name}.Length < {ps[i].Name}.Length) throw new global::System.ArgumentException(\"Destination is shorter than the source.\", nameof({prevPlan.Name}));");
             }
             i++;
+        }
+    }
+
+    /// <summary>"levelsCount" counts "runLevels"; "indexCount" does not count "colors". A bare "count" counts anything.</summary>
+    static bool CountNamesPointer(string countName, string pointerName)
+    {
+        var prefix = countName.Substring(0, countName.Length - "Count".Length);
+        if (prefix.Length == 0) return true;
+        var singular = pointerName.EndsWith("ices", StringComparison.Ordinal) ? pointerName[..^4] : pointerName.TrimEnd('s');
+        return pointerName.Contains(prefix, StringComparison.OrdinalIgnoreCase) || prefix.Contains(singular, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// "count=ptrA,ptrB;count2=ptrC": each count parameter is the length of the spans named after it. The first span
+    /// sets the count; the others are empty (passed as null) or have the same length.
+    /// </summary>
+    void SharedCounts(CppFunction fn, List<ParamPlan> ps, List<TRef> types, string configured)
+    {
+        int IndexOf(string name)
+        {
+            var i = fn.Parameters.ToList().FindIndex(p => p.Name == name);
+            return i >= 0 ? i : throw new InvalidOperationException($"spanPairs: {fn.Name} has no parameter {name}");
+        }
+        foreach (var group in configured.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            var (countName, pointers) = (group[..group.IndexOf('=')].Trim(), group[(group.IndexOf('=') + 1)..].Split(',', StringSplitOptions.TrimEntries));
+            if (fn.Parameters.All(p => p.Name != countName)) continue;
+            var c = IndexOf(countName);
+            if (types[c] is not TPrim countType) throw new InvalidOperationException($"spanPairs: {fn.Name}.{countName} is not a number");
+            var first = -1;
+            foreach (var name in pointers)
+            {
+                var p = IndexOf(name);
+                if (types[p] is not TPtr ptr || !Marshal.IsElementBlittable(ptr.Elem)) throw new UnsupportedException($"spanPairs: {name} is not a pointer to blittable elements");
+                if (first < 0)
+                {
+                    Marshal.MakeSpanPair(ps[p], ptr, ps[c], countType);
+                    first = p;
+                    continue;
+                }
+                Marshal.MakeSpanPair(ps[p], ptr, new ParamPlan { Name = "__unused", Index = -1 }, countType);
+                ps[p].CsPre.Add($"if ({ps[p].Name}.Length != 0 && {ps[p].Name}.Length != {ps[first].Name}.Length) throw new global::System.ArgumentException(\"Expected an empty span or {ps[first].Name}.Length elements.\", nameof({ps[p].Name}));");
+            }
         }
     }
 
@@ -1089,6 +1156,13 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
 
         var name = CsName(m);
         var ret = Marshal.Return(type, "borrowed", owner, false);
+        var fieldEnum = IntEnum($"{m.CppQualified}", f.Type);
+        if (fieldEnum != null && ret.PubType is "int" or "uint" or "ushort" or "byte")
+        {
+            var raw = ret.CsReturn;
+            ret.PubType = fieldEnum.CsFullName;
+            ret.CsReturn = $"({fieldEnum.CsFullName})({raw})";
+        }
         if (ret.Fluent) throw new UnsupportedException("self-typed field");
         var getterMember = m;
         var getter = MakeFieldThunk(m, ret, "_get_" + f.Name, call: $"self->{f.Name}", isGetter: true, null);
@@ -1096,16 +1170,21 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         gcs.Kind = CsMethodKind.Getter;
         gcs.PropertyName = name;
         gcs.Name = "get_" + name;
-        if (isConst) return;
+        if (isConst || ret.PubType.StartsWith("ref ", StringComparison.Ordinal)) return;
         var plan = Marshal.Param(type, "value", 0, null, null);
+        if (fieldEnum != null) AsEnum(plan, fieldEnum);
         if (plan.IsCString) throw new UnsupportedException("const char* field");
         var setter = MakeFieldThunk(m, new ReturnPlan(), "_set_" + f.Name, call: null, isGetter: false, plan);
         var scs = Emit(m, name, setter, [plan], [], new ReturnPlan(), false, false);
         scs.Kind = CsMethodKind.Setter;
         scs.PropertyName = name;
         scs.Name = "set_" + name;
-        if (plan.IsWrapper && type is TPtr && Ownership(m).StartsWith("retainedBy", StringComparison.Ordinal))
-            scs.Body.Insert(0, $"__retained_{name} = value;");
+        // The native field holds a raw pointer: the wrapper keeps the object alive until the field changes.
+        if (plan.IsWrapper && type is TPtr && !Ownership(m).StartsWith("owned", StringComparison.Ordinal))
+        {
+            m.RetainsValue = true;
+            scs.Body.Insert(0, $"__retained_{Naming.Field(f.Name)} = value;");
+        }
         _ = getterMember;
     }
 
@@ -1248,26 +1327,121 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
 
     // ------------------------------------------------------------------ collisions, properties, hiding
 
+    /// <summary>The enum that "intEnums" assigns to an integer parameter or field, by "Class::method:param", field or typedef.</summary>
+    EnumModel? IntEnum(string key, CppType type)
+    {
+        string? target = null;
+        if (!config.IntEnums.TryMatch(key, null, out target))
+        {
+            for (var t = type; t != null && target == null;)
+            {
+                if (t is CppTypedef td && config.IntEnums.TryMatch(td.FullName, null, out var byTypedef)) target = byTypedef;
+                t = t switch { CppTypedef d => d.ElementType, CppQualifiedType q => q.ElementType, _ => null };
+            }
+        }
+        if (target == null) return null;
+        return registry.Enums.FirstOrDefault(e => e.CppName == target) ?? throw new InvalidOperationException($"intEnums: no enum {target}");
+    }
+
+    static void AsEnum(ParamPlan plan, EnumModel e)
+    {
+        if (plan.PubType is not ("int" or "uint" or "ushort" or "byte") || plan.RawArgs.Count != 1) return;
+        var raw = plan.PubType;
+        plan.PubType = e.CsFullName;
+        plan.RawArgs[0] = $"({raw}){plan.RawArgs[0]}";
+    }
+
+    static readonly System.Text.RegularExpressions.Regex NullableParamDoc =
+        new(@"@param\s+(\w+)\b[^@]*?\b(?:may|can) be (?:nullptr|null|NULL)\b", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Parameters whose doc comment says "may be nullptr".</summary>
+    static HashSet<string> DocumentedNullable(CppFunction fn)
+    {
+        var text = fn.Comment?.ToString();
+        return text == null ? [] : NullableParamDoc.Matches(text).Select(x => x.Groups[1].Value).ToHashSet();
+    }
+
+    /// <summary>An unnamed parameter is named after its type: <c>const SkRect&amp;</c> is <c>rect</c>, <c>SkPathDirection</c> is <c>direction</c>.</summary>
+    static void NameUnnamedParameters(CppFunction fn)
+    {
+        var used = fn.Parameters.Where(p => !string.IsNullOrEmpty(p.Name)).Select(p => p.Name).ToHashSet();
+        foreach (var p in fn.Parameters.Where(p => string.IsNullOrEmpty(p.Name)))
+        {
+            var t = p.Type;
+            while (true)
+            {
+                if (t is CppQualifiedType q) t = q.ElementType;
+                else if (t is CppReferenceType r) t = r.ElementType;
+                else if (t is CppPointerType ptr) t = ptr.ElementType;
+                else break;
+            }
+            var typeName = t switch
+            {
+                CppClass c => c.Name,
+                CppEnum e => e.Name,
+                CppTypedef d => d.Name,
+                _ => "",
+            };
+            var stem = typeName.StartsWith("Sk", StringComparison.Ordinal) || typeName.StartsWith("Gr", StringComparison.Ordinal) ? typeName[2..] : typeName;
+            // SkPathFillType is "fillType" and SkBlendMode is "mode": a leading category word is dropped.
+            var words = System.Text.RegularExpressions.Regex.Matches(stem, "[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+").Select(x => x.Value).ToList();
+            var name = words.Count switch
+            {
+                0 => "",
+                _ when stem is "Path" or "Paint" or "Rect" or "IRect" or "RRect" or "Matrix" or "Font" or "Image" or "Point" => char.ToLowerInvariant(stem[0]) + stem[1..],
+                _ when words.Count > 1 && words[0] is "Path" or "Text" or "Font" or "Color" or "Clip" or "Blend" or "Tile" or "Filter" => char.ToLowerInvariant(words[1][0]) + string.Concat(words.Skip(1))[1..],
+                _ => char.ToLowerInvariant(words[0][0]) + string.Concat(words)[1..],
+            };
+            if (name.Length == 0 || used.Contains(name) || fn.Parameters.Count(o => string.IsNullOrEmpty(o.Name) && o != p && SameType(o.Type, p.Type)) > 0)
+                continue;
+            p.Name = name;
+            used.Add(name);
+        }
+
+        static bool SameType(CppType a, CppType b) => a.GetDisplayName() == b.GetDisplayName();
+    }
+
+    List<string> Decls(TypeModel owner) => OperatorDecls.TryGetValue(owner, out var list) ? list : OperatorDecls[owner] = new List<string>();
+
+    /// <summary>A user-written default constructor, or a field initializer that is not zero.</summary>
+    static bool DefaultIsNotZero(ClassModel cls, MemberModel ctor)
+    {
+        if (ctor.Fn != null && !ctor.Fn.Flags.HasFlag(CppFunctionFlags.Defaulted)) return true;
+        static bool Zero(string text) => text.Trim().TrimEnd('f', 'F', 'u', 'U', 'l', 'L') is "0" or "0." or "0.0" or "false" or "nullptr" or "NULL" or "{}" or ""
+            || text.Trim().StartsWith("k", StringComparison.Ordinal) && false;
+        return cls.Fields.Any(f => f.Cpp.InitExpression != null && !Zero(f.Cpp.InitExpression.ToString() ?? ""));
+    }
+
     void ResolveCollisions(TypeModel owner)
     {
         var nestedNames = owner.Nested.Select(n => n.CsName).ToHashSet();
         if (owner is ClassModel { Kind: ClassKind.Blittable } bc)
             foreach (var f in bc.Fields.Where(f => f.IsPublic)) nestedNames.Add(f.CsName);
         var seen = new Dictionary<string, CsMethod>();
-        // Overloads that differ only by in/ref collide in C#; keep the const (in) one.
+        // Overloads that differ only by in/ref collide in C#; keep the const (in) one, then the one with more defaults.
         foreach (var m in MembersOf(owner).Where(m => m.State == DeclState.Bound)
-                     .OrderBy(m => m.CsMethods.FirstOrDefault()?.Params.Count(p => p.Modifier is "ref" or "out") ?? 0).ToList())
+                     .OrderBy(m => m.CsMethods.FirstOrDefault()?.Params.Count(p => p.Modifier is "ref" or "out") ?? 0)
+                     .ThenByDescending(m => m.Fn?.Parameters.Count(p => p.InitExpression != null) ?? 0).ToList())
         {
             foreach (var cs in m.CsMethods.ToList())
             {
                 if (cs.Kind is CsMethodKind.Getter or CsMethodKind.Setter) continue;
                 if (cs.Kind != CsMethodKind.Constructor && (cs.Name == owner.CsName || nestedNames.Contains(cs.Name)))
-                    cs.Name = cs.Kind == CsMethodKind.Const || cs.Kind == CsMethodKind.StaticGetter ? cs.Name + "Value" : "Get" + cs.Name;
-                if (cs.Kind == CsMethodKind.Constructor && owner is ClassModel { IsStruct: true } && cs.Params.Count == 0)
+                {
+                    // A mutator with arguments (SkRegion::op) is Apply<Name>; other methods are Get<Name>.
+                    var mutator = m.Fn != null && !m.IsConstMethod && cs.Params.Count > 0 && cs.Kind == CsMethodKind.Method && !cs.IsStatic;
+                    cs.Name = cs.Kind == CsMethodKind.Const || cs.Kind == CsMethodKind.StaticGetter ? cs.Name + "Value" : (mutator ? "Apply" : "Get") + cs.Name;
+                }
+                // GetType, GetHashCode and ToString would hide the object members.
+                if (cs.Kind == CsMethodKind.Method && cs.Params.Count == 0 && !cs.IsStatic && cs.Name is "GetType" or "GetHashCode" or "ToString")
+                    cs.Name = cs.Name.Substring(cs.Name.StartsWith("Get", StringComparison.Ordinal) ? 3 : 0) + "Value";
+                if (cs.Kind == CsMethodKind.Constructor && owner is ClassModel { IsStruct: true } sc && cs.Params.Count == 0)
                 {
                     cs.Kind = CsMethodKind.Method;
                     cs.IsStatic = true;
                     cs.Name = "Create";
+                    if (sc.Kind == ClassKind.Blittable && DefaultIsNotZero(sc, m))
+                        Decls(sc).Add($"/// <summary>The C++ default constructor (<c>{Xml(m.Signature)}</c>); <c>default</c> is all zeros.</summary>\npublic {sc.CsName}() => this = Create();");
                 }
                 var key = cs.Kind is CsMethodKind.Const or CsMethodKind.StaticGetter ? cs.Name : cs.Key;
                 if (seen.TryGetValue(key, out var existing) || seen.ContainsKey("prop:" + cs.Name) && cs.Kind is CsMethodKind.Method)
@@ -1294,6 +1468,14 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         }
     }
 
+    /// <summary>A setter that takes a wider integer than its getter returns (getAlpha uint8_t, setAlpha U8CPU).</summary>
+    static bool Widens(string from, string to) => (from, to) switch
+    {
+        ("byte", "uint" or "int" or "ushort") => true,
+        ("ushort", "uint" or "int") => true,
+        _ => false,
+    };
+
     void PromoteProperties(ClassModel cls)
     {
         var members = cls.Members.Where(m => m.State == DeclState.Bound && m.Kind == MemberKind.Method).ToList();
@@ -1304,7 +1486,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             foreach (var f in cls.Fields.Where(f => f.IsPublic)) nestedNames.Add(f.CsName);
         var usedNames = methods.Select(c => c.Name).Concat(cls.Members.SelectMany(m => m.CsMethods).Where(c => c.PropertyName != null).Select(c => c.PropertyName!)).ToHashSet();
 
-        bool IsGetterShape(CsMethod c) => c.IsPrimary && !c.Name.StartsWith("__op_", StringComparison.Ordinal) && c.Params.Count == 0 && c.ReturnType != "void" && c.Ret is { IsCheapForProperty: true }
+        bool IsGetterShape(CsMethod c) => c.IsPrimary && !c.Name.StartsWith("__op_", StringComparison.Ordinal) && !c.ReturnType.StartsWith("ref ", StringComparison.Ordinal) && c.Params.Count == 0 && c.ReturnType != "void" && c.Ret is { IsCheapForProperty: true }
                                           && (c.Member.IsConstMethod || config.ForceProperty.Contains(c.Member.CppQualified));
 
         foreach (var getter in methods.Where(IsGetterShape).ToList())
@@ -1340,7 +1522,8 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             if (getter.Ret!.BorrowedWrapper && !getter.Body.Any(l => l.Contains("this)", StringComparison.Ordinal))) continue;
 
             var setter = setterName == null ? null : methods.FirstOrDefault(s => s.Name == setterName && s.Params.Count == 1 && s.ReturnType == "void"
-                                                                                && (s.Params[0].Type == getter.ReturnType || getter.Ret.Wrapper != null && s.Params[0].Type.TrimEnd('?') == getter.ReturnType.TrimEnd('?'))
+                                                                                && (s.Params[0].Type == getter.ReturnType || getter.Ret.Wrapper != null && s.Params[0].Type.TrimEnd('?') == getter.ReturnType.TrimEnd('?')
+                                                                                    || Widens(getter.ReturnType, s.Params[0].Type))
                                                                                 && s.Params[0].Modifier is "" or "in");
             var collides = nestedNames.Contains(prop) || prop == cls.CsName || staticNames.Contains(prop)
                            || methods.Any(o => o != getter && o != setter && o.Name == prop)
