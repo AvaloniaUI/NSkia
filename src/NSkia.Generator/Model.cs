@@ -127,6 +127,9 @@ sealed class ModelRegistry
     public CppClass? FindTemplateSpecialization(string name) => _specializations.GetValueOrDefault(name);
     public bool IsNeverDefined(string name) => !_definedAnywhere.Contains(name);
 
+    /// <summary>Header paths that belong to no module but whose enums are bound as integers (the Vulkan headers).</summary>
+    public Func<CppAst.CppEnum, bool> IsForeignEnum { get; set; } = _ => false;
+
     public void AddClass(string name, ClassModel model) => _classes[name] = model;
     public void AddEnum(EnumModel model) => _enums[model.CppName] = model;
     public void MarkDefined(string name) => _definedAnywhere.Add(name);

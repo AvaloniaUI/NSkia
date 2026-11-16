@@ -115,7 +115,7 @@ static class Marshal
     /// <summary>C type of a blittable element in the thunk ABI.</summary>
     public static string CElem(TRef t) => t switch
     {
-        TPrim p => p.Typedef is "char16_t" or "char32_t" ? p.Typedef : p.IsSkColor ? "SkColor" : p.CAbi,
+        TPrim p => p.Typedef is "char16_t" or "char32_t" || p.NeedsCast ? p.Typedef! : p.IsSkColor ? "SkColor" : p.CAbi,
         TEnum e => e.Enum.CppName,
         TClass c => c.Class.CppName,
         _ => throw new UnsupportedException("not a blittable element " + t.Cpp),
@@ -218,7 +218,7 @@ static class Marshal
             return;
         }
         plan.CParams.Add((p.CAbi, c));
-        plan.CppArg = p.Typedef is "char16_t" or "char32_t" ? $"static_cast<{p.Typedef}>({c})" : c;
+        plan.CppArg = p.Typedef is "char16_t" or "char32_t" || p.NeedsCast ? $"static_cast<{p.Typedef}>({c})" : c;
         plan.RawParams.Add((p.CsRaw, name));
         plan.PubType = p.CsPublic;
         plan.RawArgs.Add(p.IsSkColor ? $"{name}.Value" : name);
@@ -896,6 +896,20 @@ static class Marshal
                 return;
             }
             ObjectPointerReturn(plan, cls, "borrowed", owner, isStatic, deref: true);
+            return;
+        }
+        if (cls.Kind == ClassKind.RefCounted && !byRef && cls.IsCopyable && !cls.IsAbstract)
+        {
+            // A ref-counted object returned by value: the heap copy starts with one reference, which C# adopts.
+            plan.CRet = $"{cls.CppName}*";
+            plan.CppBody = call => $"return new {cls.CppName}({call});";
+            plan.RawRet = "nint";
+            plan.PubType = cls.CsFullName;
+            plan.CsCall = call => $"var __r = {call};";
+            plan.CsReturn = $"{cls.CsFullName}.Adopt(__r)!";
+            plan.Alloc = "wrapper";
+            plan.Wrapper = cls;
+            plan.OwningWrapper = true;
             return;
         }
         if (cls.Kind is ClassKind.ValueClass or ClassKind.Owned && cls.IsCopyable && cls.HasPublicDestructor)

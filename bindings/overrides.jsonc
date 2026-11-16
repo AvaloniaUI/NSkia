@@ -1,6 +1,20 @@
 // Per-declaration adjustments to the generator rules. Every entry must match a declaration.
 {
-  "rename": {},
+  "rename": {
+    // SkColor constants become SkColors.<Name> (the class of SkColor.h); SkColor4f constants are in SkColors4f.
+    "SK_ColorTRANSPARENT": "Transparent",
+    "SK_ColorBLACK": "Black",
+    "SK_ColorDKGRAY": "DarkGray",
+    "SK_ColorGRAY": "Gray",
+    "SK_ColorLTGRAY": "LightGray",
+    "SK_ColorWHITE": "White",
+    "SK_ColorRED": "Red",
+    "SK_ColorGREEN": "Green",
+    "SK_ColorBLUE": "Blue",
+    "SK_ColorYELLOW": "Yellow",
+    "SK_ColorCYAN": "Cyan",
+    "SK_ColorMAGENTA": "Magenta"
+  },
   "nullable": [],
   "nonNull": ["SkSurface::getCanvas"],
   // borrowed | owned | copy | retainedBy:<target>
@@ -27,6 +41,7 @@
   "flagsEnums": [],
   "staticClassNames": {
     "SkColor.h": "SkColors",
+    "SkColors": "SkColors4f",
     "skpathutils": "SkPathUtils",
     "SkShapers::unicode": "Unicode"
   },

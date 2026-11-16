@@ -279,6 +279,11 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
             sb.AppendLine($"{i}/// <summary>Copies <paramref name=\"source\"/> into this object (copy assignment).</summary>");
             sb.AppendLine($"{i}public void CopyFrom({n} source) {{ {nativeClass}.{c.CIdent}_assign(Handle, source.Handle); global::System.GC.KeepAlive(this); global::System.GC.KeepAlive(source); }}");
         }
+        foreach (var b in c.SecondaryBases.Where(b => b.IsBound))
+        {
+            sb.AppendLine($"{i}/// <summary>This object as its <c>{Xml(b.CppName)}</c> base (a cast thunk; the base is not at offset 0 or is a secondary base).</summary>");
+            sb.AppendLine($"{i}public {b.CsFullName} As{b.CsName}() {{ var r = {nativeClass}.cast_{c.CIdent}_{b.CIdent}(Handle); global::System.GC.KeepAlive(this); return {b.CsFullName}.Borrow(r, this)!; }}");
+        }
         foreach (var f in members.Where(m => m.Kind == MemberKind.Field && config.Ownership.TryMatch(m.CppQualified, null, out var o) && o.StartsWith("retainedBy", StringComparison.Ordinal)))
             sb.AppendLine($"{i}private object? __retained_{Naming.Field(f.Field!.Name)};");
         sb.AppendLine();

@@ -37,6 +37,7 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
 
     public void Collect(IReadOnlyList<(ModuleConfig Module, CppCompilation Compilation)> compilations)
     {
+        registry.IsForeignEnum = e => RelativeHeader(e) is { } h && h.StartsWith("include/third_party/vulkan/", StringComparison.Ordinal);
         foreach (var (_, c) in compilations) MarkDefinitions(c);
         foreach (var (m, c) in compilations) Walk(c, m, c);
         foreach (var (m, c) in compilations) CollectSpecializations(c, m);
@@ -109,6 +110,8 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
                 continue;
             }
             if (registry.FindEnum(e.FullName) != null) continue;
+            // An opaque declaration (enum E : int;) has no items; the definition is registered where it is defined.
+            if (e.Items.Count == 0) continue;
             var (underlying, _) = new TypeResolver(registry).Resolve(e.IntegerType);
             var model = new EnumModel
             {
@@ -389,7 +392,8 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
             if (b.Type is not CppClass bc || b.Visibility != CppVisibility.Public || b.IsVirtual) continue;
             var bm = registry.FindClass(bc.FullName);
             if (bm == null || bm.CppName is "SkRefCntBase" or "SkRefCnt" || bm.IsStruct) continue;
-            if (model.Base == null) model.Base = bm;
+            // An edge in castEdges has a non-zero base offset: it is reached through a cast thunk, not C# inheritance.
+            if (model.Base == null && !config.CastEdges.Contains($"{model.CppName}:{bm.CppName}")) model.Base = bm;
             else model.SecondaryBases.Add(bm);
         }
     }

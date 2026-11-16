@@ -1003,6 +1003,9 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             return t;
         }
 
+        foreach (var b in cls.SecondaryBases.Where(b => b.IsBound))
+            Add($"nskia_cast_{cls.CIdent}_{b.CIdent}", $"{b.CppName}*", "nint", [($"{cls.CppName}*", "self")], [("nint", "self")],
+                $"return static_cast<{b.CppName}*>(self);");
         if (cls.IsRefCounted && cls.IsNVRefCnt)
         {
             Add($"nskia_{cls.CIdent}_unref", "void", "void", [($"const {cls.CppName}*", "self")], [("nint", "self")], "self->unref();");

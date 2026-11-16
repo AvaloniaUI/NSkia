@@ -11,7 +11,8 @@ abstract record TRef
 
 sealed record TVoid : TRef { public override string Cpp => "void"; }
 
-sealed record TPrim(CppPrimitiveKind Kind, string? Typedef) : TRef
+/// <param name="NeedsCast">An enum from a header no module owns (VkFormat): an integer in C#, cast to the enum in C++.</param>
+sealed record TPrim(CppPrimitiveKind Kind, string? Typedef, bool NeedsCast = false) : TRef
 {
     public override string Cpp => Typedef ?? Kind switch
     {
@@ -164,7 +165,10 @@ sealed class TypeResolver(ModelRegistry registry)
             case CppEnum e:
             {
                 var model = registry.FindEnum(e.FullName);
-                return model != null ? (new TEnum(model), false) : (new TUnsupported(e.FullName, $"enum {e.FullName} is not bound"), false);
+                if (model != null) return (new TEnum(model), false);
+                if (registry.IsForeignEnum(e) && Resolve(e.IntegerType, null).Item1 is TPrim ip)
+                    return (new TPrim(ip.Kind, e.FullName, NeedsCast: true), false);
+                return (new TUnsupported(e.FullName, $"enum {e.FullName} is not bound"), false);
             }
             case CppPointerType ptr:
             {

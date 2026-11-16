@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="SDL3-CS" />
+        <PackageReference Include="Silk.NET.Vulkan" />
+        <PackageReference Include="Silk.NET.Vulkan.Extensions.KHR" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../src/NSkia/NSkia.csproj" />
+    </ItemGroup>
+
+    <Import Project="../../build/NSkia.Native.targets" />
+
+</Project>

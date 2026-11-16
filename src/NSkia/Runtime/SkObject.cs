@@ -180,6 +180,7 @@ public abstract unsafe class SkObject : IDisposable
         if (IsInterned) return;
         if (_state == StateLive && _owns)
         {
+            if (!IsCpuOnly) ReleaseQueue.CheckDisposeThread(GetType().Name);
             OnDisposing();
             ReleaseNow();
         }
