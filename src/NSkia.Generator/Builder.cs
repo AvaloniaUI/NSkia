@@ -38,9 +38,10 @@ sealed class CsMethod
     public bool Cacheable { get; set; }
     public ReturnPlan? Ret { get; set; }
     public bool IsPrimary { get; set; } = true;
+    public List<string> TypeParams { get; } = new();
 
     /// <summary>Overload identity: name plus parameter types (C# cannot overload on in/ref/out alone).</summary>
-    public string Key => Name + "(" + string.Join(",", Params.Select(p => p.Type.TrimEnd('?'))) + ")";
+    public string Key => Name + (TypeParams.Count > 0 ? "`" + TypeParams.Count : "") + "(" + string.Join(",", Params.Select(p => p.Type.TrimEnd('?'))) + ")";
 }
 
 sealed class Builder(BindingConfig config, ModelRegistry registry)
@@ -112,7 +113,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         if (m.Kind == MemberKind.Constructor)
         {
             if (owner == null) throw new UnsupportedException("constructor outside a class");
-            if (owner.IsRefCounted) throw new UnsupportedException("constructor of a ref-counted type (made by factories)");
+            if (owner.IsRefCounted && owner.Kind == ClassKind.Interned) throw new UnsupportedException("constructor of an interned type (made by factories)");
             if (owner.IsAbstract) throw new UnsupportedException("constructor of an abstract class");
             if (!owner.HasPublicDestructor && owner.Kind != ClassKind.Blittable) throw new UnsupportedException("class has no public destructor");
             if (owner.NoHeap) throw new UnsupportedException("class deletes operator new (stack-only type)");
@@ -133,10 +134,21 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             var (t, _) = _types.Resolve(p.Type);
             types.Add(t);
             if (t is TFnPtr || t is TPtr { Elem: TFnPtr } || t is TTemplate { Kind: "function" } || t is TLRef { Elem: TTemplate { Kind: "function" } })
-                throw new UnsupportedException("callback parameter (see manual bindings)");
-            ps.Add(Marshal.Param(t, p.Name, i, DefaultOf(p), null));
+                ps.Add(CallbackParam(t, p, i));
+            else if (t is TPtr { Elem: TTemplate { Kind: "sk_sp", Arg0: TClass { Class: { IsRefCounted: true } spElem } } } && i + 1 < fn.Parameters.Count
+                     && _types.Resolve(fn.Parameters[i + 1].Type).Type is TPrim { IsBool: false } spCount)
+            {
+                ps.Add(Marshal.SpArrayPair(spElem, p.Name, i, spCount));
+                types.Add(spCount);
+                var hidden = new ParamPlan { Name = "__count" + (i + 1), Index = i + 1, Hidden = true };
+                ps.Add(hidden);
+                i++;
+            }
+            else
+                ps.Add(Marshal.Param(t, p.Name, i, DefaultOf(p), null));
         }
         ApplySpanPairs(m, fn, ps, types);
+        PairCallbackContexts(ps, types);
         if (m.Kind == MemberKind.Constructor && owner!.Fields.Any(f => f.Type is TTemplate { Kind: "span" })
             && types.Any(t => t is TTemplate { Kind: "span" } or TPtr))
             throw new UnsupportedException("constructor keeps spans or pointers to caller memory");
@@ -194,6 +206,119 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         }
     }
 
+    public Dictionary<string, CallbackSig> CallbackSigs { get; } = new(StringComparer.Ordinal);
+
+    CallbackSig Sig(TRef ret, List<TRef> nativeArgs, int ctxIndex, bool oneShot)
+    {
+        foreach (var a in nativeArgs.Select((t, i) => (t, i)).Where(x => x.i != ctxIndex).Append((ret, -1)))
+            if (!(a.Item1 is TVoid && a.Item2 == -1) && !Callbacks.IsSupported(a.Item1))
+                throw new UnsupportedException("callback argument type " + a.Item1.Cpp);
+        var key = $"{ret.Cpp}({string.Join(",", nativeArgs.Select(a => a.Cpp))})#{ctxIndex}#{oneShot}";
+        if (CallbackSigs.TryGetValue(key, out var existing)) return existing;
+        var sig = new CallbackSig { Id = Naming.Hash8(key), Ret = ret, NativeArgs = nativeArgs, CtxIndex = ctxIndex, OneShot = oneShot };
+        CallbackSigs[key] = sig;
+        return sig;
+    }
+
+    ParamPlan CallbackParam(TRef t, CppParameter p, int index)
+    {
+        var name = Naming.Param(p.Name, index);
+        var c = "p" + index;
+        var plan = new ParamPlan { Name = name, Index = index };
+        if (t is TLRef { Elem: TTemplate lf }) t = lf;
+        if (t is TTemplate { Kind: "function" } tf)
+        {
+            if (tf.Arg0 is not TFnPtr f) throw new UnsupportedException("std::function without a signature");
+            var native = new List<TRef> { new TPtr(new TVoid(), false) };
+            native.AddRange(f.Params);
+            var sig = Sig(f.Ret, native, 0, oneShot: false);
+            plan.CParams.Add(($"nskia::function_adapter<{tf.Cpp}>::callback", c));
+            plan.CParams.Add(("void*", c + "_ctx"));
+            plan.CParams.Add(("nskia::fn_t<void, void*>*", c + "_rel"));
+            plan.CppArg = $"nskia::make_function<{tf.Cpp}>({c}, {c}_ctx, {c}_rel)";
+            plan.RawParams.Add(("void*", name));
+            plan.RawParams.Add(("nint", Naming.Param(p.Name, index).TrimStart('@') + "Context"));
+            plan.RawParams.Add(("void*", Naming.Param(p.Name, index).TrimStart('@') + "Release"));
+            plan.Callback = sig;
+            var rawName = name.TrimStart('@');
+            plan.PubParams =
+            [
+                ("", sig.UnmanagedType, name, null),
+                ("", "nint", rawName + "Context", null),
+                ("", "delegate* unmanaged<nint, void>", rawName + "Release", null),
+            ];
+            plan.RawArgs.AddRange([$"(void*){name}", rawName + "Context", $"(void*){rawName}Release"]);
+            var tp = "T" + Naming.Pascal(rawName) + "State";
+            plan.ConvenienceTypeParam = tp;
+            plan.ConveniencePubParams = [("", tp, rawName + "State", null), ("", sig.DelegateType(tp) + "?", name, null)];
+            plan.ConvenienceCsPre.Add($"var __cb{index} = {name} is null ? 0 : {Marshal.Rt}.{sig.ClassName}.Create({rawName}State, {name});");
+            plan.ConvenienceRawArgs = [$"__cb{index} == 0 ? null : {Marshal.Rt}.{sig.ClassName}.DispatchPointer", $"__cb{index}", $"{Marshal.Rt}.{sig.ClassName}.ReleasePointer"];
+            plan.RawOmitArgs = ["null", "0", "null"];
+            plan.Alloc = "delegate";
+            return plan;
+        }
+
+        var fnType = t is TPtr { Elem: TFnPtr pf } ? pf : (TFnPtr)t;
+        var oneShot = (p.Name + " " + p.Type.GetDisplayName()).Contains("release", StringComparison.OrdinalIgnoreCase);
+        var ctx = fnType.Params.Select((a, i) => (a, i)).Where(x => x.a is TPtr { Elem: TVoid }).Select(x => x.i).DefaultIfEmpty(-1).First();
+        var cbSig = ctx >= 0 ? Sig(fnType.Ret, fnType.Params.ToList(), ctx, oneShot) : null;
+        var unmanaged = $"delegate* unmanaged<{string.Join(", ", fnType.Params.Select(Callbacks.RawType).Append(Callbacks.RawType(fnType.Ret)))}>";
+        plan.CParams.Add(($"{fnType.Cpp}*", c));
+        plan.CppArg = c;
+        plan.RawParams.Add(("void*", name));
+        plan.PubParams = [("", unmanaged, name, null)];
+        plan.RawArgs.Add($"(void*){name}");
+        plan.RawOmitArgs = ["null"];
+        plan.Callback = cbSig;
+        if (cbSig != null)
+        {
+            var rawName = name.TrimStart('@');
+            var tp = "T" + Naming.Pascal(rawName) + "State";
+            plan.ConvenienceTypeParam = tp;
+            plan.ConveniencePubParams = [("", tp, rawName + "State", null), ("", cbSig.DelegateType(tp), name, null)];
+            plan.ConvenienceCsPre.Add($"var __cb{index} = {Marshal.Rt}.{cbSig.ClassName}.Create({rawName}State, {name});");
+            plan.ConvenienceRawArgs = [$"{Marshal.Rt}.{cbSig.ClassName}.DispatchPointer"];
+            if (!oneShot) plan.ConvenienceCsPost.Add($"{Marshal.Rt}.{cbSig.ClassName}.Free(__cb{index});");
+            plan.Alloc = "delegate";
+        }
+        return plan;
+    }
+
+    /// <summary>Pairs a C callback that has a void* context with the function's void* context parameter.</summary>
+    static void PairCallbackContexts(List<ParamPlan> ps, List<TRef> types)
+    {
+        for (var i = 0; i < ps.Count; i++)
+        {
+            var cb = ps[i];
+            if (cb.Callback == null || cb.Callback.NativeArgs.Count > 0 && cb.ConvenienceRawArgs is { Count: 3 }) continue;
+            if (cb.ConveniencePubParams == null) continue;
+            int? ctx = null;
+            foreach (var j in new[] { i + 1, i - 1 })
+                if (j >= 0 && j < ps.Count && types[j] is TPtr { Elem: TVoid, ConstElem: false } && ps[j].Callback == null && !ps[j].IsCallbackContext)
+                {
+                    ctx = j;
+                    break;
+                }
+            if (ctx == null)
+            {
+                cb.ConveniencePubParams = null;
+                cb.ConvenienceTypeParam = null;
+                continue;
+            }
+            var ctxPlan = ps[ctx.Value];
+            ctxPlan.IsCallbackContext = true;
+            ctxPlan.ConvenienceRawArgs = [$"(void*)__cb{cb.Index}"];
+            ctxPlan.ConveniencePubParams = [];
+        }
+        // A C callback without a paired context keeps only the raw overload.
+        foreach (var p in ps)
+            if (p.Callback != null && p.ConvenienceRawArgs is { Count: 1 } && !ps.Any(x => x.IsCallbackContext && x.ConvenienceRawArgs![0] == $"(void*)__cb{p.Index}"))
+            {
+                p.ConveniencePubParams = null;
+                p.ConvenienceTypeParam = null;
+            }
+    }
+
     /// <summary>The default argument of a parameter. CppAst reports the bound of an array parameter (T x[4]) as its init expression.</summary>
     public static CppExpression? DefaultOf(CppParameter p)
     {
@@ -215,6 +340,20 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
     ReturnPlan ConstructorReturn(ClassModel owner)
     {
         var plan = new ReturnPlan();
+        if (owner.IsRefCounted)
+        {
+            // Ref-counted types are never constructed with C# new: the constructor becomes a static Create factory.
+            plan.CRet = $"{owner.CppName}*";
+            plan.CppBody = call => $"return {call};";
+            plan.RawRet = "nint";
+            plan.PubType = owner.CsFullName;
+            plan.CsCall = call => $"var __r = {call};";
+            plan.CsReturn = $"{owner.CsFullName}.Adopt(__r)!";
+            plan.Alloc = "wrapper";
+            plan.Wrapper = owner;
+            plan.OwningWrapper = true;
+            return plan;
+        }
         if (owner.Kind == ClassKind.Blittable)
         {
             plan.COutParams.Add(($"{owner.CppName}*", "__ret"));
@@ -234,6 +373,8 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         plan.CsCall = call => $"var __r = {call};";
         plan.CsReturn = "__r";
         plan.Alloc = "wrapper";
+        plan.Wrapper = owner;
+        plan.OwningWrapper = true;
         return plan;
     }
 
@@ -245,7 +386,26 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         for (var i = 0; i + 1 < ps.Count; i++)
         {
             if (types[i] is not TPtr ptr || types[i + 1] is not TPrim countType || countType.IsBool) continue;
-            if (ptr.Elem is TPrim { IsChar: true } && ptr.ConstElem) continue;
+            if (ptr.Elem is TPrim { IsChar: true } && ptr.ConstElem)
+            {
+                var lenName = fn.Parameters[i + 1].Name;
+                if (lenName is "length" or "len" or "size" or "byteLength" or "textLength" or "strLen" or "numBytes" || lenName.EndsWith("Length", StringComparison.Ordinal) || lenName.EndsWith("Len", StringComparison.Ordinal))
+                {
+                    var str = Marshal.StringPair(fn.Parameters[i].Name, i);
+                    str.CParams.RemoveAt(1);
+                    str.RawParams.RemoveAt(1);
+                    str.RawArgs.RemoveAt(1);
+                    str.CppArg = $"p{i}";
+                    ps[i] = str;
+                    var len = ps[i + 1];
+                    len.Hidden = true;
+                    len.RawArgs.Clear();
+                    len.RawArgs.Add($"({countType.CsRaw})__s{i}.Length");
+                    len.RawOmitArgs = null;
+                    i++;
+                }
+                continue;
+            }
             var countName = fn.Parameters[i + 1].Name;
             var isVoid = ptr.Elem is TVoid;
             bool byRule;
@@ -333,10 +493,12 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         t.RawReturn = ret.RawRet;
 
         foreach (var p in ps) t.Body.AddRange(p.CppPre);
-        var args = string.Join(", ", ps.Select(p => p.CppArg));
+        var args = string.Join(", ", ps.Where(p => p.CppArg.Length > 0).Select(p => p.CppArg));
         string call;
         if (m.Kind == MemberKind.Constructor)
-            call = owner!.Kind == ClassKind.Blittable ? $"{owner.CppName}({args})" : $"new {owner.CppName}({args})";
+            call = owner!.Kind == ClassKind.Blittable ? $"{owner.CppName}({args})"
+                : owner.IsRefCounted ? $"sk_make_sp<{owner.CppName}>({args}).release()"
+                : $"new {owner.CppName}({args})";
         else if (m.Kind == MemberKind.FreeFunction)
             call = $"{m.CppCallee}({args})";
         else if (m.Kind is MemberKind.Constant or MemberKind.StaticField)
@@ -364,11 +526,24 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             }
         }
         else t.Body.Add(ret.CppBody(call));
+        if (ret.OwningWrapper && ret.Wrapper is { IsRefCounted: false } tracked)
+            Track(t, tracked);
 
         t.Fast = config.FastFunctions.Contains(m.CppQualified, m.Signature);
         m.Thunks.Add(t);
         Thunks.Add(t);
         return t;
+    }
+
+    /// <summary>Counts an owned object handed to C# (NSKIA_TRACK_LIVE builds only).</summary>
+    static void Track(ThunkModel t, ClassModel cls)
+    {
+        var last = t.Body[^1];
+        if (!last.StartsWith("return ", StringComparison.Ordinal)) return;
+        var expr = last.Substring("return ".Length).TrimEnd(';');
+        t.Body[^1] = $"auto* __o = {expr};";
+        t.Body.Add($"if (__o) NSKIA_TRACK(\"{cls.CppName}\", 1);");
+        t.Body.Add("return __o;");
     }
 
     // ------------------------------------------------------------------ C# methods
@@ -399,8 +574,14 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         var primary = Emit(m, name, thunk, included, omitted, ret, useDefaults, cstringRaw: false);
         if (included.Any(p => p.IsCString))
             Emit(m, name, thunk, included, omitted, ret, useDefaults: false, cstringRaw: true).IsPrimary = false;
+        if (m.Kind != MemberKind.Constructor && included.Any(p => p.ConveniencePubParams != null && p.Callback != null))
+        {
+            var conv = Emit(m, name, thunk, included, omitted, ret, useDefaults: false, cstringRaw: false, convenience: true);
+            conv.IsPrimary = false;
+            conv.Alloc = "delegate";
+        }
 
-        if (m.Kind is MemberKind.Constructor) return;
+        if (m.Kind is MemberKind.Constructor && !(m.Owner is ClassModel { IsRefCounted: true })) return;
         if (ret.OwningWrapper && !ret.IsValueCopy && ret.Wrapper != null)
             EmitInto(m, name, thunk, included, omitted, ret);
         if (ret.IsValueCopy && ret.Wrapper is { IsCopyAssignable: true } && m.Fn != null)
@@ -417,11 +598,12 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
 
     CsMethod NewMethod(MemberModel m, string name, ReturnPlan ret)
     {
+        var refCtor = m.Kind == MemberKind.Constructor && m.Owner is ClassModel { IsRefCounted: true };
         var cs = new CsMethod
         {
-            Name = name, Member = m, ReturnType = ret.PubType, Ret = ret,
-            IsStatic = m.IsStatic && m.Kind != MemberKind.Constructor,
-            Kind = m.Kind == MemberKind.Constructor ? CsMethodKind.Constructor : CsMethodKind.Method,
+            Name = refCtor ? "Create" : name, Member = m, ReturnType = ret.PubType, Ret = ret,
+            IsStatic = m.IsStatic && m.Kind != MemberKind.Constructor || refCtor,
+            Kind = m.Kind == MemberKind.Constructor && !refCtor ? CsMethodKind.Constructor : CsMethodKind.Method,
         };
         cs.Alloc = ret.Alloc;
         cs.ReadonlyStructMember = m.Owner is ClassModel { Kind: ClassKind.Blittable or ClassKind.Mirror } && m.IsConstMethod;
@@ -456,7 +638,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         return args;
     }
 
-    CsMethod Emit(MemberModel m, string name, ThunkModel thunk, List<ParamPlan> included, List<ParamPlan> omitted, ReturnPlan ret, bool useDefaults, bool cstringRaw)
+    CsMethod Emit(MemberModel m, string name, ThunkModel thunk, List<ParamPlan> included, List<ParamPlan> omitted, ReturnPlan ret, bool useDefaults, bool cstringRaw, bool convenience = false)
     {
         var cs = NewMethod(m, name, ret);
         var pre = new List<string>();
@@ -471,6 +653,23 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             {
                 cs.Params.Add(("", "byte*", p.Name, null));
                 rawArgs.Add(p.Name);
+                continue;
+            }
+            if (convenience && p.ConveniencePubParams != null)
+            {
+                cs.Params.AddRange(p.ConveniencePubParams);
+                if (p.ConvenienceTypeParam != null) cs.TypeParams.Add(p.ConvenienceTypeParam);
+                pre.AddRange(p.ConvenienceCsPre);
+                rawArgs.AddRange(p.ConvenienceRawArgs!);
+                post.AddRange(p.ConvenienceCsPost);
+                continue;
+            }
+            if (p.PubParams != null)
+            {
+                cs.Params.AddRange(p.PubParams);
+                pre.AddRange(p.CsPre);
+                rawArgs.AddRange(p.RawArgs);
+                post.AddRange(p.CsPost);
                 continue;
             }
             if (!p.Hidden)
@@ -509,7 +708,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         body.AddRange(ret.CsPre.Where(l => !l.StartsWith("fixed", StringComparison.Ordinal)));
         var allFixed = fixeds.Concat(ret.CsPre.Where(l => l.StartsWith("fixed", StringComparison.Ordinal))).ToList();
         var inner = new List<string>();
-        if (m.Kind == MemberKind.Constructor && ((ClassModel)m.Owner).Kind != ClassKind.Blittable)
+        if (m.Kind == MemberKind.Constructor && ((ClassModel)m.Owner).Kind != ClassKind.Blittable && !((ClassModel)m.Owner).IsRefCounted)
         {
             inner.Add($"var __r = {call};");
             inner.AddRange(post);
@@ -533,7 +732,8 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         else body.AddRange(inner);
         cs.Body.AddRange(body);
         if (included.Any(p => p.Consumes)) cs.Alloc = cs.Alloc == "none" ? "none" : cs.Alloc;
-        if (cs.Alloc == "wrapper") cs.AllocAlternative = name + "Into";
+        if (cs.Alloc == "wrapper" && m.Kind != MemberKind.Constructor) cs.AllocAlternative = name + "Into";
+        if (m.Kind == MemberKind.Constructor && ret.Wrapper == null) cs.Ret = new ReturnPlan { Wrapper = m.Owner as ClassModel, Alloc = "wrapper" };
         m.CsMethods.Add(cs);
         return cs;
     }
@@ -640,6 +840,21 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         if (type is TArray) throw new UnsupportedException("array field of a value class");
         if (owner.Kind is ClassKind.Mirror) throw new UnsupportedException("field of a mirror struct (use the C# struct)");
         if (!owner.IsObject) throw new UnsupportedException("field of a non-object type");
+        if (type is TTemplate { Kind: "function" } && !isConst)
+        {
+            // A std::function field gets a setter method (a property cannot be generic).
+            var fnPlan = CallbackParam(type, new CppParameter(f.Type, "callback"), 0);
+            var fnThunk = MakeFieldThunk(m, new ReturnPlan(), "_set_" + f.Name, call: null, isGetter: false, fnPlan);
+            var setName = "Set" + Naming.Field(f.Name);
+            Emit(m, setName, fnThunk, [fnPlan], [], new ReturnPlan(), false, false);
+            if (fnPlan.ConveniencePubParams != null)
+            {
+                var conv = Emit(m, setName, fnThunk, [fnPlan], [], new ReturnPlan(), false, false, convenience: true);
+                conv.IsPrimary = false;
+                conv.Alloc = "delegate";
+            }
+            return;
+        }
         if (type is TTemplate { Kind: "unique_ptr" or "function" }) throw new UnsupportedException($"{((TTemplate)type).Kind} field");
         if (type is TLRef) throw new UnsupportedException("reference field");
         if (type is TPtr { Elem: TPrim { IsChar: true } }) throw new UnsupportedException("const char* field (the pointer would dangle)");
@@ -793,9 +1008,9 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             Add($"nskia_{cls.CIdent}_unique", "uint8_t", "byte", [($"const {cls.CppName}*", "self")], [("nint", "self")], "return self->unique() ? 1 : 0;");
         }
         if (cls.Kind is ClassKind.Owned or ClassKind.ValueClass && cls.HasPublicDestructor)
-            Add($"nskia_{cls.CIdent}_delete", "void", "void", [($"{cls.CppName}*", "self")], [("nint", "self")], "delete self;");
+            Add($"nskia_{cls.CIdent}_delete", "void", "void", [($"{cls.CppName}*", "self")], [("nint", "self")], $"if (self) NSKIA_TRACK(\"{cls.CppName}\", -1); delete self;");
         if (cls.Kind == ClassKind.ValueClass && cls.IsCopyable && cls.HasPublicDestructor && !cls.IsAbstract)
-            Add($"nskia_{cls.CIdent}_copy", $"{cls.CppName}*", "nint", [($"const {cls.CppName}*", "self")], [("nint", "self")], $"return new {cls.CppName}(*self);");
+            Add($"nskia_{cls.CIdent}_copy", $"{cls.CppName}*", "nint", [($"const {cls.CppName}*", "self")], [("nint", "self")], $"NSKIA_TRACK(\"{cls.CppName}\", 1); return new {cls.CppName}(*self);");
         if (cls.Kind == ClassKind.ValueClass && cls.IsCopyAssignable)
             Add($"nskia_{cls.CIdent}_assign", "void", "void", [($"{cls.CppName}*", "self"), ($"const {cls.CppName}*", "src")], [("nint", "self"), ("nint", "src")], "*self = *src;");
     }

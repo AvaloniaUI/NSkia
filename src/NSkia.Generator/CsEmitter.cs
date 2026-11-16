@@ -37,6 +37,7 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
         }
         common.AppendLine("}");
         files["Common.g.cs"] = common.ToString();
+        files["Callbacks.g.cs"] = Callbacks.Emit(builder.CallbackSigs.Values);
         return files;
     }
 
@@ -194,6 +195,8 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
         var internNew = c.BaseChain().Any(b => b.Kind == ClassKind.Interned) ? "new " : "";
         var userCreateEmpty = members.Any(m => m.CsMethods.Any(cs => cs.Name == "CreateEmpty" && cs.Params.Count == 0));
         var hasDefaultCtor = members.Any(m => m.Kind == MemberKind.Constructor && m.CsMethods.Any(cs => cs.Kind == CsMethodKind.Constructor && cs.Params.Count == 0));
+        var userCreate = members.Any(m => m.CsMethods.Any(cs => cs.Name == "CreateEmpty" && cs.Params.Count == 0));
+        _ = userCreate;
         if (!hasDefaultCtor)
         {
             sb.AppendLine($"{i}/// <summary>Creates an empty wrapper. Use it as the destination of an <c>…Into</c> method.</summary>");
@@ -401,6 +404,7 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
         var remark = cs.Alloc switch
         {
             "wrapper" => $"Allocates one {Xml(cs.Ret?.Wrapper?.CsName ?? "wrapper")} wrapper." + (cs.AllocAlternative != null ? $" Use {cs.AllocAlternative} for a zero-allocation path." : ""),
+            "delegate" => "Allocates a callback box and a GCHandle. Use the overload that takes an unmanaged function pointer for a zero-allocation path.",
             "borrowed-wrapper" => cs.Cacheable ? null : "Allocates a borrowed wrapper on each call.",
             "copy" => $"Allocates one {Xml(cs.Ret?.Wrapper?.CsName ?? "wrapper")} wrapper for a copy." + $" Use {cs.Name}Into for a zero-allocation path.",
             "array" => "Allocates an array. Use the overload that takes a Span for a zero-allocation path.",
@@ -551,7 +555,8 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
             sb.AppendLine();
             return;
         }
-        sb.AppendLine($"{i}{mods}{cs.ReturnType} {name}({ParamList(cs)})");
+        var generic = cs.TypeParams.Count > 0 ? "<" + string.Join(", ", cs.TypeParams) + ">" : "";
+        sb.AppendLine($"{i}{mods}{cs.ReturnType} {name}{generic}({ParamList(cs)})");
         sb.AppendLine($"{i}{{");
         foreach (var line in cs.Body) sb.AppendLine($"{i}    {line}");
         sb.AppendLine($"{i}}}");

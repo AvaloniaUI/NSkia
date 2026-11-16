@@ -46,6 +46,19 @@ sealed class ParamPlan
 
     public string Alloc { get; set; } = "none";
     public bool IsWrapper { get; set; }
+
+    // Callbacks (spec section 8). The main fields describe the raw overload; the Convenience* fields the
+    // overload that takes a TState and a delegate.
+    public CallbackSig? Callback { get; set; }
+    public List<(string Modifier, string Type, string Name, string? Default)>? PubParams { get; set; }
+    public List<(string Modifier, string Type, string Name, string? Default)>? ConveniencePubParams { get; set; }
+    public List<string>? ConvenienceRawArgs { get; set; }
+    public List<string> ConvenienceCsPre { get; } = new();
+    public List<string> ConvenienceCsPost { get; } = new();
+    public string? ConvenienceTypeParam { get; set; }
+
+    /// <summary>A void* context parameter that the convenience overload fills with the callback's GCHandle.</summary>
+    public bool IsCallbackContext { get; set; }
 }
 
 /// <summary>How a C++ return value crosses the thunk boundary and appears in C#.</summary>
@@ -211,9 +224,24 @@ static class Marshal
         plan.RawArgs.Add(p.IsSkColor ? $"{name}.Value" : name);
     }
 
+    static bool IsSkString(ClassModel cls) => cls.CppName == "SkString";
+
+    static void SkStringParam(ParamPlan plan, string name, string c)
+    {
+        plan.CParams.Add(("const char*", c));
+        plan.CParams.Add(("size_t", c + "_n"));
+        plan.CppArg = $"SkString({c}, {c}_n)";
+        Utf8Span(plan, name);
+    }
+
     static void ClassByValue(ParamPlan plan, ClassModel cls, string name, string c)
     {
         RequireBound(cls);
+        if (IsSkString(cls))
+        {
+            SkStringParam(plan, name, c);
+            return;
+        }
         switch (cls.Kind)
         {
             case ClassKind.Blittable:
@@ -252,6 +280,11 @@ static class Marshal
     static void ClassByRef(ParamPlan plan, ClassModel cls, bool isConst, string name, string c)
     {
         RequireBound(cls);
+        if (IsSkString(cls) && isConst)
+        {
+            SkStringParam(plan, name, c);
+            return;
+        }
         switch (cls.Kind)
         {
             case ClassKind.Blittable:
@@ -488,6 +521,22 @@ static class Marshal
                     plan.RawOmitArgs = ["null", "0"];
                     return;
                 }
+                if (elem is TClass { Class.CppName: "SkString" } || elem is TTemplate { Kind: "string" })
+                {
+                    var strType = elem.Cpp;
+                    plan.CParams.Add(("const char* const*", c));
+                    plan.CParams.Add(("size_t", c + "_n"));
+                    plan.CppPre.Add($"auto __v{plan.Index} = nskia::string_vector<{strType}>({c}, {c}_n);");
+                    plan.CppArg = t.Kind == "span" ? $"SkSpan<const {strType}>(__v{plan.Index})" : $"__v{plan.Index}";
+                    plan.RawParams.Add(("byte**", name));
+                    plan.RawParams.Add(("nuint", name + "Length"));
+                    plan.PubType = "global::System.ReadOnlySpan<string>";
+                    plan.CsPre.Add($"using var __sa{plan.Index} = new {Rt}.Utf8StringArray({name});");
+                    plan.RawArgs.Add($"__sa{plan.Index}.Pointers");
+                    plan.RawArgs.Add($"(nuint){name}.Length");
+                    plan.Alloc = "string";
+                    return;
+                }
                 if (elem is TTemplate { Kind: "sk_sp", Arg0: TClass { Class: var sc } } && sc.IsRefCounted)
                 {
                     RequireBound(sc);
@@ -569,6 +618,21 @@ static class Marshal
         plan.RawArgs.Add($"__p{plan.Index}");
         plan.RawArgs.Add($"__s{plan.Index}.Length");
         plan.IsCString = false;
+    }
+
+    /// <summary>(sk_sp&lt;T&gt;* items, size_t count): an array of references, passed from a span of wrappers.</summary>
+    public static ParamPlan SpArrayPair(ClassModel elem, string cppName, int index, TPrim countType)
+    {
+        RequireBound(elem);
+        var name = Naming.Param(cppName, index);
+        var c = "p" + index;
+        var plan = new ParamPlan { Name = name, Index = index };
+        plan.CParams.Add(($"{elem.CppName}* const*", c));
+        plan.CParams.Add(("size_t", c + "_n"));
+        plan.CppPre.Add($"nskia::sp_array<{elem.CppName}> __a{index}({c}, {c}_n);");
+        plan.CppArg = $"const_cast<sk_sp<{elem.CppName}>*>(__a{index}.data()), static_cast<{countType.Cpp}>({c}_n)";
+        WrapperArray(plan, elem, name);
+        return plan;
     }
 
     /// <summary>Marks a const char* (pointer, length) pair as a string parameter.</summary>
@@ -789,6 +853,11 @@ static class Marshal
     static void ClassReturn(ReturnPlan plan, ClassModel cls, bool byRef, bool isConst, string ownership, TypeModel? owner, bool isStatic)
     {
         RequireBound(cls);
+        if (IsSkString(cls) && (!byRef || isConst) && !(owner == cls && byRef))
+        {
+            TemplateReturn(plan, new TTemplate("string", [], [], "SkString"), ownership, owner, isStatic);
+            return;
+        }
         switch (cls.Kind)
         {
             case ClassKind.Blittable:
@@ -973,6 +1042,19 @@ static class Marshal
                 plan.IsCheapForProperty = true;
                 return;
             }
+            case "optional" when t.Arg0 is TClass { Class: { Kind: ClassKind.ValueClass or ClassKind.Owned, IsCopyable: true, HasPublicDestructor: true } oc }:
+                RequireBound(oc);
+                plan.CRet = $"{oc.CppName}*";
+                plan.CppBody = call => $"auto __o = {call}; return __o ? new {oc.CppName}(std::move(*__o)) : nullptr;";
+                plan.RawRet = "nint";
+                plan.PubType = oc.CsFullName + "?";
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = $"{oc.CsFullName}.Adopt(__r)";
+                plan.Wrapper = oc;
+                plan.OwningWrapper = true;
+                plan.IsValueCopy = false;
+                plan.Alloc = "wrapper";
+                return;
             case "optional":
             {
                 var elem = t.Arg0;

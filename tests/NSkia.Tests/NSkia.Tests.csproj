@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+        <RootNamespace>NSkia.Tests</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="xunit.v3" />
+        <Using Include="Xunit" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../src/NSkia/NSkia.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="../Shared/*.cs" />
+        <None Include="Assets/**/*" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
+    <Import Project="../../build/NSkia.Native.targets" />
+
+</Project>

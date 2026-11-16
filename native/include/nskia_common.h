@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -19,6 +20,14 @@
 #include "include/core/SkString.h"
 
 #define NSKIA_API __attribute__((visibility("default")))
+
+// Leak tests: a build with -DNSKIA_TRACK_LIVE counts owned objects handed to C# and deleted by C#.
+#ifdef NSKIA_TRACK_LIVE
+namespace nskia { void track(const char* type, int delta) noexcept; }
+#define NSKIA_TRACK(type, delta) ::nskia::track(type, delta)
+#else
+#define NSKIA_TRACK(type, delta) ((void)0)
+#endif
 
 extern "C" {
 
@@ -85,6 +94,15 @@ inline nskia_vector* make_vector(const std::vector<T>& v) noexcept {
     return r;
 }
 
+// A vector of strings (SkString or std::string) built from NUL-terminated UTF-8 strings.
+template <typename S>
+inline std::vector<S> string_vector(const char* const* items, size_t count) {
+    std::vector<S> v;
+    v.reserve(count);
+    for (size_t i = 0; i < count; ++i) v.emplace_back(items[i] ? items[i] : "");
+    return v;
+}
+
 // An array of sk_sp<T> built from raw pointers (SkSpan<const sk_sp<T>> and std::vector<sk_sp<T>> parameters).
 template <typename T>
 class sp_array {
@@ -109,6 +127,54 @@ inline bool base_at_zero() noexcept {
     auto* d = reinterpret_cast<Derived*>(storage);
     Base* b = static_cast<Base*>(d);
     return static_cast<void*>(b) == static_cast<void*>(d);
+}
+
+}  // namespace nskia
+
+namespace nskia {
+
+// The function type R(A...); fn_t<R, A...>* is a function pointer. Used by generated thunks so that function
+// pointer types nest (a function pointer that returns a function pointer).
+template <typename R, typename... A>
+using fn_t = R(A...);
+
+template <typename Sig>
+struct function_adapter;
+
+// std::function<R(A...)> parameter or field: C# passes a dispatcher fn(ctx, A...), a context (a GCHandle) and a
+// release dispatcher. The std::function holds a ref-counted box; when its last copy is destroyed, the box calls
+// release(ctx), which frees the GCHandle (spec section 4.2).
+template <typename R, typename... A>
+struct function_adapter<std::function<R(A...)>> {
+    using callback = R (*)(void*, A...);
+    using release_fn = void (*)(void*);
+
+    struct box {
+        void* ctx = nullptr;
+        release_fn release = nullptr;
+        box() = default;
+        box(const box&) = delete;
+        box& operator=(const box&) = delete;
+        ~box() {
+            if (release && ctx) release(ctx);
+        }
+    };
+
+    static std::function<R(A...)> make(callback fn, void* ctx, release_fn release) {
+        if (!fn) {
+            if (release && ctx) release(ctx);
+            return {};
+        }
+        auto b = std::make_shared<box>();
+        b->ctx = ctx;
+        b->release = release;
+        return [fn, b](A... args) -> R { return fn(b->ctx, std::forward<A>(args)...); };
+    }
+};
+
+template <typename F>
+inline F make_function(typename function_adapter<F>::callback fn, void* ctx, typename function_adapter<F>::release_fn release) {
+    return function_adapter<F>::make(fn, ctx, release);
 }
 
 }  // namespace nskia

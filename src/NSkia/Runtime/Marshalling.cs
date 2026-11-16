@@ -106,6 +106,41 @@ public ref struct HandleArray
     }
 }
 
+/// <summary>NUL-terminated UTF-8 copies of strings in native memory, for string array parameters.</summary>
+public unsafe struct Utf8StringArray : IDisposable
+{
+    byte** _pointers;
+    int _count;
+
+    /// <summary>Copies <paramref name="strings"/>.</summary>
+    public Utf8StringArray(ReadOnlySpan<string> strings)
+    {
+        _count = strings.Length;
+        _pointers = (byte**)NativeMemory.Alloc((nuint)Math.Max(1, strings.Length), (nuint)sizeof(byte*));
+        for (var i = 0; i < strings.Length; i++)
+        {
+            var s = strings[i] ?? string.Empty;
+            var n = Encoding.UTF8.GetByteCount(s);
+            var p = (byte*)NativeMemory.Alloc((nuint)n + 1);
+            Encoding.UTF8.GetBytes(s, new Span<byte>(p, n));
+            p[n] = 0;
+            _pointers[i] = p;
+        }
+    }
+
+    /// <summary>The array of string pointers.</summary>
+    public readonly byte** Pointers => _pointers;
+
+    /// <summary>Frees the copies.</summary>
+    public void Dispose()
+    {
+        if (_pointers == null) return;
+        for (var i = 0; i < _count; i++) NativeMemory.Free(_pointers[i]);
+        NativeMemory.Free(_pointers);
+        _pointers = null;
+    }
+}
+
 [StructLayout(LayoutKind.Sequential)]
 struct NativeStringData
 {

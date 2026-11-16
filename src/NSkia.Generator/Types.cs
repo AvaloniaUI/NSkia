@@ -111,7 +111,14 @@ sealed record TArray(TRef Elem, int Size, bool ConstElem) : TRef { public overri
 /// <summary>std::array&lt;T, N&gt; by value.</summary>
 sealed record TStdArray(TRef Elem, int Size, string Spelling) : TRef { public override string Cpp => Spelling; }
 
-sealed record TFnPtr(TRef Ret, IReadOnlyList<TRef> Params, string Spelling) : TRef { public override string Cpp => Spelling; }
+/// <summary>A function type R(A...). A pointer to it is TPtr(TFnPtr); the C++ spelling uses nskia::fn_t so it nests.</summary>
+sealed record TFnPtr(TRef Ret, IReadOnlyList<TRef> Params, string Spelling) : TRef
+{
+    public override string Cpp => Params.Count == 0 ? $"nskia::fn_t<{Ret.Cpp}>" : $"nskia::fn_t<{Ret.Cpp}, {string.Join(", ", Params.Select(p => p.Cpp))}>";
+
+    /// <summary>R(A...) for std::function.</summary>
+    public string Signature => $"{Ret.Cpp}({string.Join(", ", Params.Select(p => p.Cpp))})";
+}
 
 /// <summary>A template the adapters know: sk_sp, unique_ptr, SkSpan, optional, vector, function, strings.</summary>
 sealed record TTemplate(string Kind, IReadOnlyList<TRef> Args, IReadOnlyList<bool> ArgConst, string Spelling) : TRef
@@ -277,6 +284,7 @@ sealed class TypeResolver(ModelRegistry registry)
             "span" => $"SkSpan<{A(0)}>",
             "optional" => $"std::optional<{A(0)}>",
             "vector" => $"std::vector<{A(0)}>",
+            "function" when args[0] is TFnPtr f => $"std::function<{f.Signature}>",
             _ => full,
         };
     }

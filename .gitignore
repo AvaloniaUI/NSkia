@@ -496,3 +496,6 @@ native/generated/
 native/out/
 .nuke/temp/
 native/obj/
+
+!bindings/coverage-baseline.json
+tests/NSkia.Tests/Generated/
