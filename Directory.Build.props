@@ -1,0 +1,18 @@
+<Project>
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <NSkiaRoot>$(MSBuildThisFileDirectory)</NSkiaRoot>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <NSkiaLockFile>$(MSBuildThisFileDirectory)bindings/skia.lock.json</NSkiaLockFile>
+        <NSkiaLockText Condition="Exists('$(NSkiaLockFile)')">$([System.IO.File]::ReadAllText('$(NSkiaLockFile)'))</NSkiaLockText>
+        <NSkiaVersion>$([System.Text.RegularExpressions.Regex]::Match('$(NSkiaLockText)', '"version"\s*:\s*"([^"]+)"').Groups[1].Value)</NSkiaVersion>
+        <NSkiaTag>$([System.Text.RegularExpressions.Regex]::Match('$(NSkiaLockText)', '"tag"\s*:\s*"([^"]+)"').Groups[1].Value)</NSkiaTag>
+        <Version Condition="'$(NSkiaVersion)' != ''">$(NSkiaVersion)</Version>
+    </PropertyGroup>
+</Project>

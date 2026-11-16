@@ -1,0 +1,6 @@
+{
+  global:
+    nskia_*;
+  local:
+    *;
+};

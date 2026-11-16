@@ -1,0 +1,4 @@
+[submodule "external/CppAst.NET"]
+	path = external/CppAst.NET
+	url = https://github.com/drasticactions/CppAst.NET.git
+	branch = nskia

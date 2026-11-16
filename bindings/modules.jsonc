@@ -1,0 +1,49 @@
+// Header allowlist per module. Everything public in these headers is bound unless denied
+// (deny.jsonc) or unsupported. Declarations belong to the module whose header defines them.
+{
+  // C++ namespace -> C# namespace. A module can override an entry with its own "namespaceMap".
+  "namespaceMap": {
+    "skgpu": "NSkia.Gpu",
+    "skgpu::ganesh": "NSkia.Gpu.Ganesh",
+    "skgpu::graphite": "NSkia.Gpu.Graphite",
+    "skia::textlayout": "NSkia.Paragraph",
+    "skottie": "NSkia.Skottie",
+    "skresources": "NSkia.Resources"
+  },
+  "modules": {
+    "core": {
+      "namespace": "NSkia",
+      "headers": [
+        "include/core/*.h", "include/effects/*.h", "include/pathops/*.h",
+        "include/codec/*.h", "include/encode/*.h", "include/docs/SkPDFDocument.h",
+        "include/ports/SkFontMgr_fontconfig.h", "include/ports/SkFontScanner_FreeType.h",
+        "include/ports/SkFontMgr_directory.h", "include/ports/SkFontMgr_empty.h"
+      ]
+    },
+    "ganesh": {
+      "namespace": "NSkia.Gpu.Ganesh",
+      "headers": ["include/gpu/ganesh/*.h", "include/gpu/ganesh/gl/*.h", "include/gpu/ganesh/vk/*.h", "include/gpu/*.h"]
+    },
+    "graphite": {
+      "namespace": "NSkia.Gpu.Graphite",
+      "headers": ["include/gpu/graphite/*.h", "include/gpu/graphite/vk/*.h"]
+    },
+    "vulkan": {
+      "namespace": "NSkia.Gpu.Vulkan",
+      "namespaceMap": { "skgpu": "NSkia.Gpu.Vulkan" },
+      "headers": ["include/gpu/vk/*.h"]
+    },
+    "paragraph": { "namespace": "NSkia.Paragraph", "headers": ["modules/skparagraph/include/*.h"] },
+    "shaper": {
+      "namespace": "NSkia.Shaper",
+      "headers": [
+        "modules/skshaper/include/SkShaper.h", "modules/skshaper/include/SkShaper_harfbuzz.h",
+        "modules/skshaper/include/SkShaper_skunicode.h", "modules/skshaper/include/SkShaper_factory.h"
+      ]
+    },
+    "unicode": { "namespace": "NSkia.Unicode", "headers": ["modules/skunicode/include/SkUnicode.h", "modules/skunicode/include/SkUnicode_icu.h"] },
+    "resources": { "namespace": "NSkia.Resources", "headers": ["modules/skresources/include/SkResources.h"] },
+    "skottie": { "namespace": "NSkia.Skottie", "headers": ["modules/skottie/include/*.h"] },
+    "svg": { "namespace": "NSkia.Svg", "headers": ["modules/svg/include/*.h", "include/svg/SkSVGCanvas.h"] }
+  }
+}

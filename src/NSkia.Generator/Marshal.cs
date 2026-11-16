@@ -1,0 +1,998 @@
+using System.Globalization;
+using CppAst;
+
+namespace NSkia.Generator;
+
+sealed class UnsupportedException(string reason) : Exception(reason);
+
+/// <summary>How one C++ parameter crosses the thunk boundary and appears in C#.</summary>
+sealed class ParamPlan
+{
+    public required string Name { get; init; }
+    public required int Index { get; init; }
+
+    // Thunk side
+    public List<(string Type, string Name)> CParams { get; } = new();
+    public string CppArg { get; set; } = "";
+    public List<string> CppPre { get; } = new();
+    public List<string> CppPost { get; } = new();
+
+    // Raw C# side
+    public List<(string Type, string Name)> RawParams { get; } = new();
+
+    // Public C# side
+    public string PubType { get; set; } = "";
+    public string PubModifier { get; set; } = "";
+    public List<string> CsPre { get; } = new();
+    public List<string> CsFixed { get; } = new();
+    public List<string> RawArgs { get; } = new();
+    public List<string> CsPost { get; } = new();
+    public List<string> CsAfter { get; } = new();
+
+    /// <summary>Raw arguments to pass when the C# overload omits this parameter (its C++ default is nullptr or a literal).</summary>
+    public List<string>? RawOmitArgs { get; set; }
+
+    /// <summary>A C# default value for an optional parameter, when the C++ default can be written in C#.</summary>
+    public string? CsDefault { get; set; }
+
+    /// <summary>The parameter is the count of a preceding span and has no C# parameter of its own.</summary>
+    public bool Hidden { get; set; }
+
+    /// <summary>The parameter is a const char* that gets a string overload and a raw byte* overload.</summary>
+    public bool IsCString { get; set; }
+
+    /// <summary>A unique_ptr argument: the C# wrapper is consumed.</summary>
+    public bool Consumes { get; set; }
+
+    public string Alloc { get; set; } = "none";
+    public bool IsWrapper { get; set; }
+}
+
+/// <summary>How a C++ return value crosses the thunk boundary and appears in C#.</summary>
+sealed class ReturnPlan
+{
+    public string CRet { get; set; } = "void";
+    public List<(string Type, string Name)> COutParams { get; } = new();
+    public Func<string, string> CppBody { get; set; } = call => call + ";";
+
+    public string RawRet { get; set; } = "void";
+    public List<(string Type, string Name)> RawOutParams { get; } = new();
+
+    public string PubType { get; set; } = "void";
+    public List<string> CsPre { get; } = new();
+    public List<string> RawOutArgs { get; } = new();
+    public Func<string, string> CsCall { get; set; } = call => call + ";";
+    public string? CsReturn { get; set; }
+
+    public string Alloc { get; set; } = "none";
+    public ClassModel? Wrapper { get; set; }
+    public bool OwningWrapper { get; set; }
+    public bool BorrowedWrapper { get; set; }
+    public bool Fluent { get; set; }
+    public bool IsValueCopy { get; set; }
+    public bool IsCheapForProperty { get; set; }
+    public TRef? CppType { get; set; }
+}
+
+static class Marshal
+{
+    public const string Rt = "global::NSkia.Runtime";
+
+    static string CsStruct(ClassModel c) => c.CsFullName;
+    static string Twin(ClassModel c) => "nskia_" + c.CIdent;
+    static string CsTwin(ClassModel c) => "global::NSkia.Interop." + c.CsName + "Twin";
+
+    public static bool IsElementBlittable(TRef t) => t switch
+    {
+        TPrim p => !p.IsBool,
+        TEnum => true,
+        TClass { Class.Kind: ClassKind.Blittable } => true,
+        _ => false,
+    };
+
+    /// <summary>C# raw type of a blittable element (span elements, out pointers).</summary>
+    public static string CsElem(TRef t) => t switch
+    {
+        TPrim p => p.IsSkColor ? "global::NSkia.SkColor" : p.CsRaw,
+        TEnum e => e.Enum.CsFullName,
+        TClass c => CsStruct(c.Class),
+        _ => throw new UnsupportedException("not a blittable element " + t.Cpp),
+    };
+
+    /// <summary>C type of a blittable element in the thunk ABI.</summary>
+    public static string CElem(TRef t) => t switch
+    {
+        TPrim p => p.Typedef is "char16_t" or "char32_t" ? p.Typedef : p.IsSkColor ? "SkColor" : p.CAbi,
+        TEnum e => e.Enum.CppName,
+        TClass c => c.Class.CppName,
+        _ => throw new UnsupportedException("not a blittable element " + t.Cpp),
+    };
+
+    static void RequireBound(ClassModel c)
+    {
+        if (!c.IsBound) throw new UnsupportedException($"type {c.CppName} is {c.State.ToString().ToLowerInvariant()}");
+    }
+
+    static void RequireBound(EnumModel e)
+    {
+        if (!e.IsBound) throw new UnsupportedException($"enum {e.CppName} is {e.State.ToString().ToLowerInvariant()}");
+    }
+
+    static string WrapperHandle(string name, bool nullable) =>
+        nullable ? $"{Rt}.SkObject.HandleOrNull({name})" : $"{name}.Handle";
+
+    // ------------------------------------------------------------------ parameters
+
+    public static ParamPlan Param(TRef type, string cppName, int index, CppExpression? defaultExpr, string? csDefaultHint)
+    {
+        var name = Naming.Param(cppName, index);
+        var c = "p" + index;
+        var plan = new ParamPlan { Name = name, Index = index };
+        switch (type)
+        {
+            case TPrim p:
+                PrimValue(plan, p, name, c);
+                break;
+            case TEnum e:
+                RequireBound(e.Enum);
+                plan.CParams.Add((e.Enum.Underlying.CAbi, c));
+                plan.CppArg = $"static_cast<{e.Enum.CppName}>({c})";
+                plan.RawParams.Add((e.Enum.CsFullName, name));
+                plan.PubType = e.Enum.CsFullName;
+                plan.RawArgs.Add(name);
+                break;
+            case TLRef { Elem: TPrim p } r when r.ConstElem:
+                PrimValue(plan, p, name, c);
+                break;
+            case TLRef { Elem: TEnum e } r when r.ConstElem:
+                RequireBound(e.Enum);
+                plan.CParams.Add((e.Enum.Underlying.CAbi, c));
+                plan.CppArg = $"static_cast<{e.Enum.CppName}>({c})";
+                plan.RawParams.Add((e.Enum.CsFullName, name));
+                plan.PubType = e.Enum.CsFullName;
+                plan.RawArgs.Add(name);
+                break;
+            case TClass cls:
+                ClassByValue(plan, cls.Class, name, c);
+                break;
+            case TLRef { Elem: TClass cls } r:
+                ClassByRef(plan, cls.Class, r.ConstElem, name, c);
+                break;
+            case TRRef { Elem: TClass cls }:
+                RequireBound(cls.Class);
+                if (cls.Class.Kind != ClassKind.ValueClass && cls.Class.Kind != ClassKind.Blittable)
+                    throw new UnsupportedException("rvalue reference to " + cls.Class.CppName);
+                ClassByValue(plan, cls.Class, name, c);
+                if (cls.Class.Kind == ClassKind.ValueClass)
+                {
+                    plan.CParams[0] = ($"{cls.Class.CppName}*", c);
+                    plan.CppArg = $"std::move(*{c})";
+                }
+                break;
+            case TRRef { Elem: TTemplate t } when t.Kind is "sk_sp" or "unique_ptr":
+                return Param(t, cppName, index, defaultExpr, csDefaultHint);
+            case TLRef { Elem: TTemplate t } r when r.ConstElem && t.Kind is "sk_sp" or "string" or "vector" or "optional" or "function" or "u16string" or "span":
+                return Param(t, cppName, index, defaultExpr, csDefaultHint);
+            case TLRef { Elem: TTemplate t } r when !r.ConstElem && t.Kind is "vector" or "string":
+                throw new UnsupportedException($"non-const reference to {t.Cpp}");
+            case TPtr ptr:
+                Pointer(plan, ptr, name, c);
+                break;
+            case TArray arr:
+                FixedArray(plan, arr, name, c);
+                break;
+            case TTemplate t:
+                Template(plan, t, name, c);
+                break;
+            case TUnsupported u:
+                throw new UnsupportedException(u.Reason);
+            default:
+                throw new UnsupportedException("parameter type " + type.Cpp);
+        }
+        ApplyDefault(plan, type, defaultExpr);
+        return plan;
+    }
+
+    static void PrimValue(ParamPlan plan, TPrim p, string name, string c)
+    {
+        if (p.IsBool)
+        {
+            plan.CParams.Add(("uint8_t", c));
+            plan.CppArg = $"{c} != 0";
+            plan.RawParams.Add(("byte", name));
+            plan.PubType = "bool";
+            plan.RawArgs.Add($"{name} ? (byte)1 : (byte)0");
+            return;
+        }
+        plan.CParams.Add((p.CAbi, c));
+        plan.CppArg = p.Typedef is "char16_t" or "char32_t" ? $"static_cast<{p.Typedef}>({c})" : c;
+        plan.RawParams.Add((p.CsRaw, name));
+        plan.PubType = p.CsPublic;
+        plan.RawArgs.Add(p.IsSkColor ? $"{name}.Value" : name);
+    }
+
+    static void ClassByValue(ParamPlan plan, ClassModel cls, string name, string c)
+    {
+        RequireBound(cls);
+        switch (cls.Kind)
+        {
+            case ClassKind.Blittable:
+                plan.CParams.Add(($"const {cls.CppName}*", c));
+                plan.CppArg = $"*{c}";
+                plan.RawParams.Add(($"{CsStruct(cls)}*", name));
+                plan.PubType = CsStruct(cls);
+                plan.PubModifier = "in";
+                plan.CsFixed.Add($"fixed ({CsStruct(cls)}* __p{plan.Index} = &{name})");
+                plan.RawArgs.Add($"__p{plan.Index}");
+                break;
+            case ClassKind.Mirror:
+                plan.CParams.Add(($"const {Twin(cls)}*", c));
+                plan.CppArg = $"nskia::from_twin(*{c})";
+                plan.RawParams.Add(($"{CsTwin(cls)}*", name));
+                plan.PubType = CsStruct(cls);
+                plan.PubModifier = "in";
+                plan.CsPre.Add($"var __t{plan.Index} = {name}.ToTwin();");
+                plan.RawArgs.Add($"&__t{plan.Index}");
+                plan.CsPost.Add($"{name}.KeepAlive();");
+                break;
+            case ClassKind.ValueClass:
+                plan.CParams.Add(($"const {cls.CppName}*", c));
+                plan.CppArg = $"*{c}";
+                plan.RawParams.Add(("nint", name));
+                plan.PubType = cls.CsFullName;
+                plan.RawArgs.Add(WrapperHandle(name, false));
+                plan.CsPost.Add($"global::System.GC.KeepAlive({name});");
+                plan.IsWrapper = true;
+                break;
+            default:
+                throw new UnsupportedException($"{cls.CppName} passed by value");
+        }
+    }
+
+    static void ClassByRef(ParamPlan plan, ClassModel cls, bool isConst, string name, string c)
+    {
+        RequireBound(cls);
+        switch (cls.Kind)
+        {
+            case ClassKind.Blittable:
+                plan.CParams.Add(((isConst ? "const " : "") + cls.CppName + "*", c));
+                plan.CppArg = $"*{c}";
+                plan.RawParams.Add(($"{CsStruct(cls)}*", name));
+                plan.PubType = CsStruct(cls);
+                plan.PubModifier = isConst ? "in" : "ref";
+                plan.CsFixed.Add($"fixed ({CsStruct(cls)}* __p{plan.Index} = &{name})");
+                plan.RawArgs.Add($"__p{plan.Index}");
+                break;
+            case ClassKind.Mirror when isConst:
+                ClassByValue(plan, cls, name, c);
+                break;
+            case ClassKind.Mirror:
+                MirrorOut(plan, cls, name, c, refParam: true);
+                break;
+            default:
+                plan.CParams.Add(((isConst ? "const " : "") + cls.CppName + "*", c));
+                plan.CppArg = $"*{c}";
+                plan.RawParams.Add(("nint", name));
+                plan.PubType = cls.CsFullName;
+                plan.RawArgs.Add(WrapperHandle(name, false));
+                plan.CsPost.Add($"global::System.GC.KeepAlive({name});");
+                plan.IsWrapper = true;
+                break;
+        }
+    }
+
+    static void MirrorOut(ParamPlan plan, ClassModel cls, string name, string c, bool refParam)
+    {
+        plan.CParams.Add(($"{Twin(cls)}*", c));
+        plan.CppPre.Add($"{cls.CppName} __m{plan.Index};");
+        plan.CppArg = refParam ? $"__m{plan.Index}" : $"&__m{plan.Index}";
+        plan.CppPost.Add($"if ({c}) nskia::to_twin(__m{plan.Index}, {c});");
+        plan.RawParams.Add(($"{CsTwin(cls)}*", name));
+        plan.PubType = CsStruct(cls);
+        plan.PubModifier = "out";
+        plan.CsPre.Add($"{CsTwin(cls)} __t{plan.Index} = default;");
+        plan.RawArgs.Add($"&__t{plan.Index}");
+        plan.CsAfter.Add($"{name} = {CsStruct(cls)}.FromTwin(in __t{plan.Index});");
+        plan.RawOmitArgs = refParam ? null : ["null"];
+    }
+
+    static void Pointer(ParamPlan plan, TPtr ptr, string name, string c)
+    {
+        var elem = ptr.Elem;
+        var cst = ptr.ConstElem ? "const " : "";
+        switch (elem)
+        {
+            case TPrim { IsChar: true } when ptr.ConstElem:
+                plan.CParams.Add(("const char*", c));
+                plan.CppArg = c;
+                plan.RawParams.Add(("byte*", name));
+                plan.PubType = "string?";
+                plan.IsCString = true;
+                plan.CsPre.Add($"using var __s{plan.Index} = new {Rt}.Utf8Arg({name}, stackalloc byte[{Rt}.Utf8Arg.StackSize]);");
+                plan.CsFixed.Add($"fixed (byte* __p{plan.Index} = __s{plan.Index}.Bytes)");
+                plan.RawArgs.Add($"{name} is null ? null : __p{plan.Index}");
+                plan.RawOmitArgs = ["null"];
+                plan.Alloc = "none";
+                return;
+            case TVoid:
+                plan.CParams.Add(($"{cst}void*", c));
+                plan.CppArg = c;
+                plan.RawParams.Add(("void*", name));
+                plan.PubType = "nint";
+                plan.RawArgs.Add($"(void*){name}");
+                plan.RawOmitArgs = ["null"];
+                return;
+            case TOpaque o:
+                plan.CParams.Add(($"{cst}{o.Name}*", c));
+                plan.CppArg = c;
+                plan.RawParams.Add(("nint", name));
+                plan.PubType = "nint";
+                plan.RawArgs.Add(name);
+                plan.RawOmitArgs = ["0"];
+                return;
+            case TPrim { IsBool: true } when !ptr.ConstElem:
+                plan.CParams.Add(("bool*", c));
+                plan.CppArg = c;
+                plan.RawParams.Add(("bool*", name));
+                plan.PubType = "bool";
+                plan.PubModifier = "ref";
+                plan.CsFixed.Add($"fixed (bool* __p{plan.Index} = &{name})");
+                plan.RawArgs.Add($"__p{plan.Index}");
+                plan.RawOmitArgs = ["null"];
+                return;
+            case TClass { Class: var cls } when cls.Kind == ClassKind.Blittable:
+                RequireBound(cls);
+                plan.CParams.Add(($"{cst}{cls.CppName}*", c));
+                plan.CppArg = c;
+                plan.RawParams.Add(($"{CsStruct(cls)}*", name));
+                if (ptr.ConstElem)
+                {
+                    plan.PubType = CsStruct(cls) + "?";
+                    plan.CsPre.Add($"var __v{plan.Index} = {name}.GetValueOrDefault();");
+                    plan.RawArgs.Add($"{name}.HasValue ? &__v{plan.Index} : null");
+                }
+                else
+                {
+                    plan.PubType = CsStruct(cls);
+                    plan.PubModifier = "ref";
+                    plan.CsFixed.Add($"fixed ({CsStruct(cls)}* __p{plan.Index} = &{name})");
+                    plan.RawArgs.Add($"__p{plan.Index}");
+                }
+                plan.RawOmitArgs = ["null"];
+                return;
+            case TClass { Class: var cls } when cls.Kind == ClassKind.Mirror:
+                RequireBound(cls);
+                if (ptr.ConstElem)
+                {
+                    plan.CParams.Add(($"const {Twin(cls)}*", c));
+                    plan.CppPre.Add($"std::optional<{cls.CppName}> __m{plan.Index}; if ({c}) __m{plan.Index}.emplace(nskia::from_twin(*{c}));");
+                    plan.CppArg = $"__m{plan.Index} ? &*__m{plan.Index} : nullptr";
+                    plan.RawParams.Add(($"{CsTwin(cls)}*", name));
+                    plan.PubType = CsStruct(cls) + "?";
+                    plan.CsPre.Add($"var __t{plan.Index} = {name}.HasValue ? {name}.GetValueOrDefault().ToTwin() : default;");
+                    plan.RawArgs.Add($"{name}.HasValue ? &__t{plan.Index} : null");
+                    plan.CsPost.Add($"{name}?.KeepAlive();");
+                    plan.RawOmitArgs = ["null"];
+                }
+                else MirrorOut(plan, cls, name, c, refParam: false);
+                return;
+            case TClass { Class: var cls }:
+                RequireBound(cls);
+                if (!cls.IsObject) throw new UnsupportedException("pointer to " + cls.CppName);
+                plan.CParams.Add(($"{cst}{cls.CppName}*", c));
+                plan.CppArg = c;
+                plan.RawParams.Add(("nint", name));
+                plan.PubType = cls.CsFullName + "?";
+                plan.RawArgs.Add(WrapperHandle(name, true));
+                plan.CsPost.Add($"global::System.GC.KeepAlive({name});");
+                plan.RawOmitArgs = ["0"];
+                plan.IsWrapper = true;
+                return;
+            case TPrim or TEnum:
+                plan.CParams.Add(($"{cst}{CElem(elem)}*", c));
+                plan.CppArg = c;
+                plan.RawParams.Add(($"{CsElem(elem)}*", name));
+                if (ptr.ConstElem)
+                {
+                    plan.PubType = $"global::System.ReadOnlySpan<{CsElem(elem)}>";
+                    plan.CsFixed.Add($"fixed ({CsElem(elem)}* __p{plan.Index} = {name})");
+                }
+                else
+                {
+                    plan.PubType = CsElem(elem);
+                    plan.PubModifier = "ref";
+                    plan.CsFixed.Add($"fixed ({CsElem(elem)}* __p{plan.Index} = &{name})");
+                }
+                plan.RawArgs.Add($"__p{plan.Index}");
+                plan.RawOmitArgs = ["null"];
+                return;
+            case TPtr { Elem: TClass { Class: var inner } } when inner.IsObject && ptr.ConstElem:
+                plan.CParams.Add(($"{inner.CppName}* const*", c));
+                plan.CppArg = c;
+                plan.RawParams.Add(("nint*", name));
+                plan.PubType = $"global::System.ReadOnlySpan<nint>";
+                plan.CsFixed.Add($"fixed (nint* __p{plan.Index} = {name})");
+                plan.RawArgs.Add($"__p{plan.Index}");
+                return;
+            default:
+                throw new UnsupportedException("pointer to " + elem.Cpp);
+        }
+    }
+
+    static void FixedArray(ParamPlan plan, TArray arr, string name, string c)
+    {
+        if (!IsElementBlittable(arr.Elem)) throw new UnsupportedException($"array of {arr.Elem.Cpp}");
+        var cs = CsElem(arr.Elem);
+        plan.CParams.Add(((arr.ConstElem ? "const " : "") + CElem(arr.Elem) + "*", c));
+        plan.CppArg = c;
+        plan.RawParams.Add(($"{cs}*", name));
+        plan.PubType = arr.ConstElem ? $"global::System.ReadOnlySpan<{cs}>" : $"global::System.Span<{cs}>";
+        plan.CsPre.Add($"if ({name}.Length < {arr.Size}) throw new global::System.ArgumentException(\"Expected at least {arr.Size} elements.\", nameof({name}));");
+        plan.CsFixed.Add($"fixed ({cs}* __p{plan.Index} = {name})");
+        plan.RawArgs.Add($"__p{plan.Index}");
+    }
+
+    static void Template(ParamPlan plan, TTemplate t, string name, string c)
+    {
+        switch (t.Kind)
+        {
+            case "sk_sp":
+            {
+                if (t.Arg0 is not TClass { Class: var cls } || !cls.IsRefCounted) throw new UnsupportedException("sk_sp of " + t.Arg0.Cpp);
+                RequireBound(cls);
+                var cst = t.ArgConst[0] ? "const " : "";
+                plan.CParams.Add(($"{cst}{cls.CppName}*", c));
+                plan.CppArg = $"sk_ref_sp({c})";
+                plan.RawParams.Add(("nint", name));
+                plan.PubType = cls.CsFullName + "?";
+                plan.RawArgs.Add(WrapperHandle(name, true));
+                plan.CsPost.Add($"global::System.GC.KeepAlive({name});");
+                plan.RawOmitArgs = ["0"];
+                plan.IsWrapper = true;
+                return;
+            }
+            case "unique_ptr":
+            {
+                if (t.Arg0 is not TClass { Class: var cls } || !cls.IsObject || cls.IsRefCounted || !cls.HasPublicDestructor)
+                    throw new UnsupportedException("unique_ptr of " + t.Arg0.Cpp);
+                RequireBound(cls);
+                plan.CParams.Add(($"{cls.CppName}*", c));
+                plan.CppArg = $"std::unique_ptr<{cls.CppName}>({c})";
+                plan.RawParams.Add(("nint", name));
+                plan.PubType = cls.CsFullName + "?";
+                plan.RawArgs.Add(WrapperHandle(name, true));
+                plan.CsPost.Add($"{name}?.MarkConsumed();");
+                plan.RawOmitArgs = ["0"];
+                plan.Consumes = true;
+                plan.IsWrapper = true;
+                return;
+            }
+            case "span":
+            case "vector":
+            {
+                var elem = t.Arg0;
+                var isConst = t.ArgConst[0] || t.Kind == "vector";
+                var cppT = t.Kind == "span" ? $"SkSpan<{(t.ArgConst[0] ? "const " : "")}{elem.Cpp}>" : $"std::vector<{elem.Cpp}>";
+                if (IsElementBlittable(elem))
+                {
+                    var cs = CsElem(elem);
+                    plan.CParams.Add(((isConst ? "const " : "") + CElem(elem) + "*", c));
+                    plan.CParams.Add(("size_t", c + "_n"));
+                    plan.CppArg = t.Kind == "span" ? $"{cppT}({c}, {c}_n)" : $"{cppT}({c}, {c} + {c}_n)";
+                    plan.RawParams.Add(($"{cs}*", name));
+                    plan.RawParams.Add(("nuint", name + "Length"));
+                    plan.PubType = isConst ? $"global::System.ReadOnlySpan<{cs}>" : $"global::System.Span<{cs}>";
+                    plan.CsFixed.Add($"fixed ({cs}* __p{plan.Index} = {name})");
+                    plan.RawArgs.Add($"__p{plan.Index}");
+                    plan.RawArgs.Add($"(nuint){name}.Length");
+                    plan.RawOmitArgs = ["null", "0"];
+                    return;
+                }
+                if (elem is TTemplate { Kind: "sk_sp", Arg0: TClass { Class: var sc } } && sc.IsRefCounted)
+                {
+                    RequireBound(sc);
+                    plan.CParams.Add(($"{sc.CppName}* const*", c));
+                    plan.CParams.Add(("size_t", c + "_n"));
+                    plan.CppPre.Add($"nskia::sp_array<{sc.CppName}> __a{plan.Index}({c}, {c}_n);");
+                    plan.CppArg = t.Kind == "span" ? $"{cppT}(__a{plan.Index}.data(), __a{plan.Index}.size())" : $"__a{plan.Index}.vector()";
+                    WrapperArray(plan, sc, name);
+                    return;
+                }
+                if (elem is TPtr { Elem: TClass { Class: var pc } } && pc.IsObject)
+                {
+                    RequireBound(pc);
+                    plan.CParams.Add(($"{pc.CppName}* const*", c));
+                    plan.CParams.Add(("size_t", c + "_n"));
+                    plan.CppArg = t.Kind == "span" ? $"{cppT}(const_cast<{elem.Cpp}*>({c}), {c}_n)" : $"{cppT}({c}, {c} + {c}_n)";
+                    WrapperArray(plan, pc, name);
+                    return;
+                }
+                throw new UnsupportedException($"{t.Kind} of {elem.Cpp}");
+            }
+            case "string_view":
+            case "string":
+                plan.CParams.Add(("const char*", c));
+                plan.CParams.Add(("size_t", c + "_n"));
+                plan.CppArg = t.Kind == "string" ? $"std::string({c}, {c}_n)" : $"std::string_view({c}, {c}_n)";
+                Utf8Span(plan, name);
+                return;
+            case "u16string":
+                plan.CParams.Add(("const char16_t*", c));
+                plan.CParams.Add(("size_t", c + "_n"));
+                plan.CppArg = $"std::u16string({c}, {c}_n)";
+                plan.RawParams.Add(("char*", name));
+                plan.RawParams.Add(("nuint", name + "Length"));
+                plan.PubType = "global::System.ReadOnlySpan<char>";
+                plan.CsFixed.Add($"fixed (char* __p{plan.Index} = {name})");
+                plan.RawArgs.Add($"__p{plan.Index}");
+                plan.RawArgs.Add($"(nuint){name}.Length");
+                return;
+            case "optional":
+            {
+                var elem = t.Arg0;
+                if (!IsElementBlittable(elem)) throw new UnsupportedException("optional of " + elem.Cpp);
+                var cs = CsElem(elem);
+                plan.CParams.Add(($"const {CElem(elem)}*", c));
+                plan.CppArg = $"{c} ? std::optional<{elem.Cpp}>(*{c}) : std::nullopt";
+                plan.RawParams.Add(($"{cs}*", name));
+                plan.PubType = cs + "?";
+                plan.CsPre.Add($"var __v{plan.Index} = {name}.GetValueOrDefault();");
+                plan.RawArgs.Add($"{name}.HasValue ? &__v{plan.Index} : null");
+                plan.RawOmitArgs = ["null"];
+                return;
+            }
+            default:
+                throw new UnsupportedException($"{t.Kind} parameter");
+        }
+    }
+
+    static void WrapperArray(ParamPlan plan, ClassModel elemClass, string name)
+    {
+        plan.RawParams.Add(("nint*", name));
+        plan.RawParams.Add(("nuint", name + "Length"));
+        plan.PubType = $"global::System.ReadOnlySpan<{elemClass.CsFullName}>";
+        plan.CsPre.Add($"using var __h{plan.Index} = new {Rt}.HandleArray({name}.Length <= {Rt}.HandleArray.StackCount ? stackalloc nint[{name}.Length] : default, {name}.Length);");
+        plan.CsPre.Add($"for (var __i = 0; __i < {name}.Length; __i++) __h{plan.Index}[__i] = {Rt}.SkObject.HandleOrNull({name}[__i]);");
+        plan.CsFixed.Add($"fixed (nint* __p{plan.Index} = __h{plan.Index}.Span)");
+        plan.RawArgs.Add($"__p{plan.Index}");
+        plan.RawArgs.Add($"(nuint){name}.Length");
+        plan.CsPost.Add($"foreach (var __e in {name}) global::System.GC.KeepAlive(__e);");
+    }
+
+    static void Utf8Span(ParamPlan plan, string name)
+    {
+        plan.RawParams.Add(("byte*", name));
+        plan.RawParams.Add(("nuint", name + "Length"));
+        plan.PubType = "string?";
+        plan.CsPre.Add($"using var __s{plan.Index} = new {Rt}.Utf8Arg({name}, stackalloc byte[{Rt}.Utf8Arg.StackSize]);");
+        plan.CsFixed.Add($"fixed (byte* __p{plan.Index} = __s{plan.Index}.Bytes)");
+        plan.RawArgs.Add($"__p{plan.Index}");
+        plan.RawArgs.Add($"__s{plan.Index}.Length");
+        plan.IsCString = false;
+    }
+
+    /// <summary>Marks a const char* (pointer, length) pair as a string parameter.</summary>
+    public static ParamPlan StringPair(string cppName, int index)
+    {
+        var name = Naming.Param(cppName, index);
+        var plan = new ParamPlan { Name = name, Index = index };
+        var c = "p" + index;
+        plan.CParams.Add(("const char*", c));
+        plan.CParams.Add(("size_t", c + "_n"));
+        plan.CppArg = c;
+        Utf8Span(plan, name);
+        return plan;
+    }
+
+    /// <summary>Turns a pointer parameter into a span whose length is passed in a following count parameter.</summary>
+    public static void MakeSpanPair(ParamPlan ptr, TPtr type, ParamPlan count, TPrim countType)
+    {
+        ptr.CsFixed.Clear();
+        ptr.CsPre.Clear();
+        ptr.RawArgs.Clear();
+        ptr.PubModifier = "";
+        if (type.Elem is TVoid)
+        {
+            ptr.PubType = type.ConstElem ? "global::System.ReadOnlySpan<byte>" : "global::System.Span<byte>";
+            ptr.CsFixed.Add($"fixed (byte* __p{ptr.Index} = {ptr.Name})");
+            ptr.RawArgs.Add($"__p{ptr.Index}");
+        }
+        else
+        {
+            var cs = CsElem(type.Elem);
+            ptr.PubType = type.ConstElem ? $"global::System.ReadOnlySpan<{cs}>" : $"global::System.Span<{cs}>";
+            ptr.CsFixed.Add($"fixed ({cs}* __p{ptr.Index} = {ptr.Name})");
+            ptr.RawArgs.Add($"__p{ptr.Index}");
+        }
+        ptr.RawOmitArgs = null;
+        count.Hidden = true;
+        count.RawArgs.Clear();
+        count.RawArgs.Add($"({countType.CsRaw}){ptr.Name}.Length");
+    }
+
+    // ------------------------------------------------------------------ defaults
+
+    static void ApplyDefault(ParamPlan plan, TRef type, CppExpression? expr)
+    {
+        if (expr == null) return;
+        var text = expr.ToString()?.Trim() ?? "";
+        var isNull = expr.Kind is CppExpressionKind.CXXNullPtrLiteral or CppExpressionKind.GNUNull || text is "nullptr" or "NULL" or "0" && plan.RawOmitArgs != null && type is TPtr or TTemplate;
+        if (isNull)
+        {
+            if (plan.PubType.EndsWith("?", StringComparison.Ordinal) || plan.PubType.StartsWith("global::System.ReadOnlySpan", StringComparison.Ordinal))
+                plan.CsDefault = plan.PubType.EndsWith("?", StringComparison.Ordinal) ? "null" : "default";
+            plan.RawOmitArgs ??= plan.CParams.Select(_ => "default").ToList();
+            return;
+        }
+        if (text == "{}" && type is TTemplate { Kind: "span" or "optional" or "string_view" } or TLRef { Elem: TTemplate { Kind: "span" or "optional" } })
+        {
+            plan.CsDefault = plan.PubType.EndsWith("?", StringComparison.Ordinal) ? "null" : "default";
+            plan.RawOmitArgs = plan.RawParams.Select(_ => "default").ToList();
+            return;
+        }
+        var lit = Literal(type, text, expr);
+        if (lit != null)
+        {
+            plan.CsDefault = lit.Value.Cs;
+            plan.RawOmitArgs = [lit.Value.Raw];
+        }
+        else plan.RawOmitArgs = null;
+    }
+
+    static (string Cs, string Raw)? Literal(TRef type, string text, CppExpression expr)
+    {
+        var t = type is TLRef { ConstElem: true } r ? r.Elem : type;
+        switch (t)
+        {
+            case TPrim p when p.IsBool:
+                if (text is "true" or "false") return (text, text == "true" ? "1" : "0");
+                return null;
+            case TPrim p when p.IsSkColor:
+                return null;
+            case TPrim p:
+            {
+                var s = text.TrimEnd('f', 'F', 'u', 'U', 'l', 'L');
+                if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && ulong.TryParse(s.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hex))
+                    return Num(p, hex.ToString(CultureInfo.InvariantCulture));
+                if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                    return Num(p, s);
+                return null;
+            }
+            case TEnum e:
+            {
+                var member = text.Split("::").Last().Trim();
+                var m = e.Enum.Members.FirstOrDefault(x => x.Cpp == member);
+                if (m.Cpp == null) return null;
+                return ($"{e.Enum.CsFullName}.{m.Cs}", $"{e.Enum.CsFullName}.{m.Cs}");
+            }
+            default:
+                return null;
+        }
+    }
+
+    static (string, string)? Num(TPrim p, string s)
+    {
+        var isFloat = p.Kind is CppPrimitiveKind.Float or CppPrimitiveKind.Double;
+        if (!isFloat && s.Contains('.')) return null;
+        var lit = p.Kind == CppPrimitiveKind.Float ? s + "f" : s;
+        if (p.Kind == CppPrimitiveKind.Float && !s.Contains('.') && !s.Contains('e')) lit = s + ".0f";
+        return ($"({p.CsRaw}){lit}", $"({p.CsRaw}){lit}");
+    }
+
+    // ------------------------------------------------------------------ returns
+
+    public static ReturnPlan Return(TRef type, string ownership, TypeModel? owner, bool isStatic)
+    {
+        var plan = new ReturnPlan { CppType = type };
+        if (type is TLRef { ConstElem: true, Elem: TPrim or TEnum } cref) type = cref.Elem;
+        switch (type)
+        {
+            case TVoid:
+                plan.IsCheapForProperty = false;
+                return plan;
+            case TPrim p:
+                if (p.IsBool)
+                {
+                    plan.CRet = "uint8_t";
+                    plan.CppBody = call => $"return ({call}) ? 1 : 0;";
+                    plan.RawRet = "byte";
+                    plan.PubType = "bool";
+                    plan.CsCall = call => $"var __r = {call};";
+                    plan.CsReturn = "__r != 0";
+                }
+                else
+                {
+                    plan.CRet = p.CAbi;
+                    plan.CppBody = call => $"return static_cast<{p.CAbi}>({call});";
+                    plan.RawRet = p.CsRaw;
+                    plan.PubType = p.CsPublic;
+                    plan.CsCall = call => $"var __r = {call};";
+                    plan.CsReturn = p.IsSkColor ? "new global::NSkia.SkColor(__r)" : "__r";
+                }
+                plan.IsCheapForProperty = true;
+                return plan;
+            case TEnum e:
+                RequireBound(e.Enum);
+                plan.CRet = e.Enum.Underlying.CAbi;
+                plan.CppBody = call => $"return static_cast<{e.Enum.Underlying.CAbi}>({call});";
+                plan.RawRet = e.Enum.CsFullName;
+                plan.PubType = e.Enum.CsFullName;
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = "__r";
+                plan.IsCheapForProperty = true;
+                return plan;
+            case TClass { Class: var cls }:
+                ClassReturn(plan, cls, byRef: false, isConst: true, ownership, owner, isStatic);
+                return plan;
+            case TLRef { Elem: TClass { Class: var cls } } r:
+                ClassReturn(plan, cls, byRef: true, isConst: r.ConstElem, ownership, owner, isStatic);
+                return plan;
+            case TPtr { Elem: TClass { Class: var cls } } ptr when cls.IsObject:
+                RequireBound(cls);
+                ObjectPointerReturn(plan, cls, ownership, owner, isStatic, deref: false);
+                return plan;
+            case TPtr { Elem: TPrim { IsChar: true }, ConstElem: true }:
+                plan.CRet = "const char*";
+                plan.CppBody = call => $"return {call};";
+                plan.RawRet = "byte*";
+                plan.PubType = "string?";
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = $"{Rt}.NativeString.FromUtf8(__r)";
+                plan.Alloc = "string";
+                return plan;
+            case TPtr { Elem: TVoid } ptr:
+                plan.CRet = (ptr.ConstElem ? "const " : "") + "void*";
+                plan.CppBody = call => $"return const_cast<void*>(static_cast<const void*>({call}));";
+                plan.RawRet = "void*";
+                plan.PubType = "nint";
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = "(nint)__r";
+                plan.IsCheapForProperty = true;
+                return plan;
+            case TPtr { Elem: TOpaque o } ptr:
+                plan.CRet = "void*";
+                plan.CppBody = call => $"return const_cast<void*>(static_cast<const void*>({call}));";
+                plan.RawRet = "nint";
+                plan.PubType = "nint";
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = "__r";
+                plan.IsCheapForProperty = true;
+                return plan;
+            case TTemplate t:
+                TemplateReturn(plan, t, ownership, owner, isStatic);
+                return plan;
+            case TLRef { Elem: TTemplate t, ConstElem: true } when t.Kind is "string" or "vector" or "sk_sp" or "u16string":
+                TemplateReturn(plan, t, ownership, owner, isStatic);
+                return plan;
+            case TStdArray arr when IsElementBlittable(arr.Elem):
+            {
+                var cs = CsElem(arr.Elem);
+                plan.COutParams.Add(($"{CElem(arr.Elem)}*", "__ret"));
+                plan.CppBody = call => $"auto __a = {call}; std::copy(__a.begin(), __a.end(), __ret);";
+                plan.RawOutParams.Add(($"{cs}*", "__ret"));
+                plan.PubType = cs + "[]";
+                plan.CsPre.Add($"var __ret = new {cs}[{arr.Size}];");
+                plan.CsPre.Add($"fixed ({cs}* __pret = __ret)");
+                plan.RawOutArgs.Add("__pret");
+                plan.CsCall = call => call + ";";
+                plan.CsReturn = "__ret";
+                plan.Alloc = "array";
+                return plan;
+            }
+            case TUnsupported u:
+                throw new UnsupportedException(u.Reason);
+            default:
+                throw new UnsupportedException("return type " + type.Cpp);
+        }
+    }
+
+    static void ClassReturn(ReturnPlan plan, ClassModel cls, bool byRef, bool isConst, string ownership, TypeModel? owner, bool isStatic)
+    {
+        RequireBound(cls);
+        switch (cls.Kind)
+        {
+            case ClassKind.Blittable:
+                plan.COutParams.Add(($"{cls.CppName}*", "__ret"));
+                plan.CppBody = call => $"*__ret = {call};";
+                plan.RawOutParams.Add(($"{CsStruct(cls)}*", "__ret"));
+                plan.PubType = CsStruct(cls);
+                plan.CsPre.Add($"{CsStruct(cls)} __ret;");
+                plan.RawOutArgs.Add("&__ret");
+                plan.CsCall = call => call + ";";
+                plan.CsReturn = "__ret";
+                plan.IsCheapForProperty = true;
+                return;
+            case ClassKind.Mirror:
+                plan.COutParams.Add(($"{Twin(cls)}*", "__ret"));
+                plan.CppBody = call => $"nskia::to_twin({call}, __ret);";
+                plan.RawOutParams.Add(($"{CsTwin(cls)}*", "__ret"));
+                plan.PubType = CsStruct(cls);
+                plan.CsPre.Add($"{CsTwin(cls)} __ret;");
+                plan.RawOutArgs.Add("&__ret");
+                plan.CsCall = call => call + ";";
+                plan.CsReturn = $"{CsStruct(cls)}.FromTwin(in __ret)";
+                plan.IsCheapForProperty = true;
+                return;
+        }
+        if (byRef && ownership != "copy" && (!isConst || cls.Kind != ClassKind.ValueClass || ownership == "borrowed"))
+        {
+            if (owner is ClassModel oc && oc == cls && !isConst && !isStatic && ownership != "borrowed")
+            {
+                plan.CppBody = call => $"{call};";
+                plan.PubType = cls.CsFullName;
+                plan.CsCall = call => call + ";";
+                plan.CsReturn = "this";
+                plan.Fluent = true;
+                plan.Wrapper = cls;
+                return;
+            }
+            ObjectPointerReturn(plan, cls, "borrowed", owner, isStatic, deref: true);
+            return;
+        }
+        if (cls.Kind is ClassKind.ValueClass or ClassKind.Owned && cls.IsCopyable && cls.HasPublicDestructor)
+        {
+            plan.CRet = $"{cls.CppName}*";
+            plan.CppBody = call => $"return new {cls.CppName}({call});";
+            plan.RawRet = "nint";
+            plan.PubType = cls.CsFullName;
+            plan.CsCall = call => $"var __r = {call};";
+            plan.CsReturn = $"{cls.CsFullName}.Adopt(__r)!";
+            plan.Alloc = "copy";
+            plan.Wrapper = cls;
+            plan.OwningWrapper = true;
+            plan.IsValueCopy = true;
+            return;
+        }
+        throw new UnsupportedException($"{cls.CppName} returned by value");
+    }
+
+    static void ObjectPointerReturn(ReturnPlan plan, ClassModel cls, string ownership, TypeModel? owner, bool isStatic, bool deref)
+    {
+        plan.CRet = $"{cls.CppName}*";
+        plan.CppBody = deref
+            ? call => $"return const_cast<{cls.CppName}*>(&({call}));"
+            : call => $"return const_cast<{cls.CppName}*>({call});";
+        plan.RawRet = "nint";
+        plan.Wrapper = cls;
+        plan.CsCall = call => $"var __r = {call};";
+        if (ownership == "owned")
+        {
+            plan.PubType = deref ? cls.CsFullName : cls.CsFullName + "?";
+            plan.CsReturn = cls.IsRefCounted ? $"{cls.CsFullName}.Adopt(__r)" : $"{cls.CsFullName}.Adopt(__r)";
+            plan.OwningWrapper = true;
+            plan.Alloc = "wrapper";
+            if (deref) plan.CsReturn += "!";
+            return;
+        }
+        if (cls.Kind == ClassKind.Interned)
+        {
+            plan.CppBody = deref
+                ? call => $"return nskia::ref_raw(&({call}));"
+                : call => $"return nskia::ref_raw({call});";
+            plan.PubType = deref ? cls.CsFullName : cls.CsFullName + "?";
+            plan.CsReturn = $"{cls.CsFullName}.Intern(__r)" + (deref ? "!" : "");
+            plan.Alloc = "intern-miss";
+            plan.IsCheapForProperty = true;
+            return;
+        }
+        var parent = !isStatic && owner is ClassModel ? "this" : "null";
+        plan.PubType = deref ? cls.CsFullName : cls.CsFullName + "?";
+        plan.CsReturn = $"{cls.CsFullName}.Borrow(__r, {parent})" + (deref ? "!" : "");
+        plan.BorrowedWrapper = true;
+        plan.Alloc = "borrowed-wrapper";
+        plan.IsCheapForProperty = parent == "this";
+    }
+
+    static void TemplateReturn(ReturnPlan plan, TTemplate t, string ownership, TypeModel? owner, bool isStatic)
+    {
+        switch (t.Kind)
+        {
+            case "sk_sp":
+            {
+                if (t.Arg0 is not TClass { Class: var cls } || !cls.IsRefCounted) throw new UnsupportedException("sk_sp of " + t.Arg0.Cpp);
+                RequireBound(cls);
+                plan.CRet = $"{cls.CppName}*";
+                plan.CppBody = call => $"return const_cast<{cls.CppName}*>(nskia::release({call}));";
+                plan.RawRet = "nint";
+                plan.PubType = cls.CsFullName + "?";
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = cls.Kind == ClassKind.Interned ? $"{cls.CsFullName}.Intern(__r)" : $"{cls.CsFullName}.Adopt(__r)";
+                plan.Wrapper = cls;
+                plan.OwningWrapper = cls.Kind != ClassKind.Interned;
+                plan.Alloc = cls.Kind == ClassKind.Interned ? "intern-miss" : "wrapper";
+                plan.IsCheapForProperty = cls.Kind == ClassKind.Interned;
+                return;
+            }
+            case "unique_ptr":
+            {
+                if (t.Arg0 is not TClass { Class: var cls } || !cls.IsObject || cls.IsRefCounted) throw new UnsupportedException("unique_ptr of " + t.Arg0.Cpp);
+                RequireBound(cls);
+                plan.CRet = $"{cls.CppName}*";
+                plan.CppBody = call => $"return {call}.release();";
+                plan.RawRet = "nint";
+                plan.PubType = cls.CsFullName + "?";
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = $"{cls.CsFullName}.Adopt(__r)";
+                plan.Wrapper = cls;
+                plan.OwningWrapper = true;
+                plan.Alloc = "wrapper";
+                return;
+            }
+            case "string":
+            case "u16string":
+                plan.CRet = "nskia_string*";
+                plan.CppBody = call => $"return nskia::make_string({call});";
+                plan.RawRet = "nint";
+                plan.PubType = "string";
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = $"{Rt}.NativeString.Take(__r)";
+                plan.Alloc = "string";
+                return;
+            case "string_view":
+                plan.CRet = "const char*";
+                plan.COutParams.Add(("size_t*", "__len"));
+                plan.CppBody = call => $"auto __v = {call}; *__len = __v.size(); return __v.data();";
+                plan.RawRet = "byte*";
+                plan.RawOutParams.Add(("nuint*", "__len"));
+                plan.PubType = "string";
+                plan.CsPre.Add("nuint __len;");
+                plan.RawOutArgs.Add("&__len");
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = $"{Rt}.NativeString.FromUtf8(__r, __len)";
+                plan.Alloc = "string";
+                return;
+            case "vector":
+            {
+                var elem = t.Arg0;
+                if (!IsElementBlittable(elem)) throw new UnsupportedException("vector of " + elem.Cpp);
+                var cs = CsElem(elem);
+                plan.CRet = "nskia_vector*";
+                plan.CppBody = call => $"return nskia::make_vector({call});";
+                plan.RawRet = "nint";
+                plan.PubType = cs + "[]";
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = $"{Rt}.NativeVector.Take<{cs}>(__r)";
+                plan.Alloc = "array";
+                return;
+            }
+            case "span":
+            {
+                var elem = t.Arg0;
+                if (!IsElementBlittable(elem)) throw new UnsupportedException("span of " + elem.Cpp);
+                var cs = CsElem(elem);
+                plan.CRet = $"{CElem(elem)}*";
+                plan.COutParams.Add(("size_t*", "__len"));
+                plan.CppBody = call => $"auto __s = {call}; *__len = __s.size(); return const_cast<{CElem(elem)}*>(__s.data());";
+                plan.RawRet = $"{cs}*";
+                plan.RawOutParams.Add(("nuint*", "__len"));
+                plan.PubType = $"global::System.ReadOnlySpan<{cs}>";
+                plan.CsPre.Add("nuint __len;");
+                plan.RawOutArgs.Add("&__len");
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = $"new global::System.ReadOnlySpan<{cs}>(__r, checked((int)__len))";
+                plan.IsCheapForProperty = true;
+                return;
+            }
+            case "optional":
+            {
+                var elem = t.Arg0;
+                if (!IsElementBlittable(elem)) throw new UnsupportedException("optional of " + elem.Cpp);
+                var cs = CsElem(elem);
+                plan.CRet = "uint8_t";
+                plan.COutParams.Add(($"{CElem(elem)}*", "__ret"));
+                plan.CppBody = call => $"auto __o = {call}; if (!__o) return 0; *__ret = *__o; return 1;";
+                plan.RawRet = "byte";
+                plan.RawOutParams.Add(($"{cs}*", "__ret"));
+                plan.PubType = cs + "?";
+                plan.CsPre.Add($"{cs} __ret;");
+                plan.RawOutArgs.Add("&__ret");
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = $"__r != 0 ? __ret : null";
+                plan.IsCheapForProperty = true;
+                return;
+            }
+            default:
+                throw new UnsupportedException($"{t.Kind} return");
+        }
+    }
+}

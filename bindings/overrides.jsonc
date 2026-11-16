@@ -1,0 +1,39 @@
+// Per-declaration adjustments to the generator rules. Every entry must match a declaration.
+{
+  "rename": {},
+  "nullable": [],
+  "nonNull": ["SkSurface::getCanvas"],
+  // borrowed | owned | copy | retainedBy:<target>
+  "ownership": {},
+  // [SuppressGCTransition]: bounded, short, no locks, no callbacks, no GPU work, never a release.
+  "fastFunctions": [
+    "SkPaint::setColor", "SkPaint::getColor", "SkPaint::setAntiAlias", "SkPaint::isAntiAlias",
+    "SkPaint::setStrokeWidth", "SkPaint::getStrokeWidth", "SkPaint::setStyle", "SkPaint::setAlphaf",
+    "SkCanvas::save", "SkCanvas::restore", "SkCanvas::translate", "SkCanvas::scale", "SkCanvas::rotate",
+    "SkCanvas::getSaveCount", "SkPathBuilder::moveTo", "SkPathBuilder::lineTo", "SkPathBuilder::quadTo",
+    "SkPathBuilder::cubicTo", "SkPathBuilder::close", "SkMatrix::*"
+  ],
+  "cpuOnlyTypes": [
+    "SkPaint", "SkPath", "SkPathBuilder", "SkFont", "SkData", "SkTypeface", "SkFontMgr", "SkPathEffect", "SkColorSpace",
+    "SkString", "SkTextBlob", "SkTextBlobBuilder", "SkCodec", "SkStream*", "SkWStream", "SkDynamicMemoryWStream",
+    "SkFILEWStream", "SkMemoryStream", "SkPictureRecorder", "SkRegion", "SkRRect", "SkBitmap",
+    "skia::textlayout::*"
+  ],
+  "spanPairs": {},
+  "mirrorStructs": ["SkImageInfo", "SkColorInfo", "SkPixmap"],
+  "internedTypes": ["SkColorSpace", "SkTypeface", "SkFontMgr"],
+  "forceMethod": [],
+  "forceProperty": [],
+  "flagsEnums": [],
+  "staticClassNames": {
+    "SkColor.h": "SkColors"
+  },
+  "bindSpecializations": {
+    "SkColor4f": "SkColor4f"
+  },
+  "castEdges": [],
+  "propertyVerbDenylist": [
+    "make", "ref", "compute", "count", "copy", "detach", "snap", "encode", "serialize", "read", "write", "peek",
+    "find", "to", "as", "notify", "flush", "submit", "reset"
+  ]
+}

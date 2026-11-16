@@ -1,0 +1,929 @@
+using System.Text;
+using CppAst;
+
+namespace NSkia.Generator;
+
+/// <summary>One extern "C" function in the generated C++ and its LibraryImport in C#.</summary>
+sealed class ThunkModel
+{
+    public required string Name { get; init; }
+    public required ModuleConfig Module { get; init; }
+    public required string Header { get; init; }
+    public string CReturn { get; set; } = "void";
+    public List<(string Type, string Name)> CParams { get; } = new();
+    public List<string> Body { get; } = new();
+    public string RawReturn { get; set; } = "void";
+    public List<(string Type, string Name)> RawParams { get; } = new();
+    public bool Fast { get; set; }
+    public string RawName => Name.Substring("nskia_".Length);
+}
+
+enum CsMethodKind { Method, Constructor, Getter, Setter, StaticGetter, Const }
+
+/// <summary>A public C# member of a wrapper or struct.</summary>
+sealed class CsMethod
+{
+    public required string Name { get; set; }
+    public required MemberModel Member { get; init; }
+    public CsMethodKind Kind { get; set; } = CsMethodKind.Method;
+    public bool IsStatic { get; set; }
+    public string ReturnType { get; set; } = "void";
+    public List<(string Modifier, string Type, string Name, string? Default)> Params { get; } = new();
+    public List<string> Body { get; } = new();
+    public string Alloc { get; set; } = "none";
+    public string? AllocAlternative { get; set; }
+    public bool IsNew { get; set; }
+    public bool ReadonlyStructMember { get; set; }
+    public string? PropertyName { get; set; }
+    public bool Cacheable { get; set; }
+    public ReturnPlan? Ret { get; set; }
+    public bool IsPrimary { get; set; } = true;
+
+    /// <summary>Overload identity: name plus parameter types (C# cannot overload on in/ref/out alone).</summary>
+    public string Key => Name + "(" + string.Join(",", Params.Select(p => p.Type.TrimEnd('?'))) + ")";
+}
+
+sealed class Builder(BindingConfig config, ModelRegistry registry)
+{
+    readonly HashSet<string> _thunkNames = new(StringComparer.Ordinal);
+    readonly TypeResolver _types = new(registry);
+    public List<ThunkModel> Thunks { get; } = new();
+
+    public void Build()
+    {
+        foreach (var m in registry.AllMembers.OrderBy(m => m.Signature, StringComparer.Ordinal).ToList())
+        {
+            if (m.State != DeclState.Bound) continue;
+            try
+            {
+                BuildMember(m);
+            }
+            catch (UnsupportedException ex)
+            {
+                m.Thunks.Clear();
+                m.CsMethods.Clear();
+                m.Fail(DeclState.Unsupported, ex.Message);
+            }
+        }
+        foreach (var cls in registry.Classes.Where(c => c.IsBound)) BuildLifetime(cls);
+        foreach (var owner in registry.Classes.Cast<TypeModel>().Concat(registry.StaticClasses.Values))
+            ResolveCollisions(owner);
+        foreach (var cls in registry.Classes.Where(c => c.IsBound && (c.IsObject || c.IsStruct))) PromoteProperties(cls);
+        foreach (var cls in registry.Classes.Where(c => c.IsBound)) MarkHiding(cls);
+        foreach (var t in Thunks)
+            if (!_thunkNames.Contains(t.Name)) throw new InvalidOperationException(t.Name);
+    }
+
+    IEnumerable<MemberModel> MembersOf(TypeModel t) => t switch
+    {
+        ClassModel c => c.Members,
+        StaticClassModel s => s.Members,
+        _ => [],
+    };
+
+    // ------------------------------------------------------------------ members
+
+    string Ownership(MemberModel m) =>
+        config.Ownership.TryMatch(m.CppQualified, m.Signature, out var o) ? o : "";
+
+    void BuildMember(MemberModel m)
+    {
+        switch (m.Kind)
+        {
+            case MemberKind.Field:
+                BuildField(m);
+                return;
+            case MemberKind.StaticField:
+            case MemberKind.Constant:
+                BuildConstant(m);
+                return;
+        }
+
+        var fn = m.Fn!;
+        if ((fn.Flags & CppFunctionFlags.Deleted) != 0) throw new UnsupportedException("deleted function");
+        if (fn.TemplateParameters.Count > 0) throw new UnsupportedException("function template");
+        if ((fn.Flags & CppFunctionFlags.Variadic) != 0) throw new UnsupportedException("variadic function");
+        if (fn.Name.StartsWith("operator", StringComparison.Ordinal))
+            throw new UnsupportedException("operator overload");
+        if (fn.Parameters.Any(p => p.Type is CppUnexposedType u && u.Name.Contains("...")))
+            throw new UnsupportedException("parameter pack");
+
+        var owner = m.Owner as ClassModel;
+        if (m.Kind == MemberKind.Constructor)
+        {
+            if (owner == null) throw new UnsupportedException("constructor outside a class");
+            if (owner.IsRefCounted) throw new UnsupportedException("constructor of a ref-counted type (made by factories)");
+            if (owner.IsAbstract) throw new UnsupportedException("constructor of an abstract class");
+            if (!owner.HasPublicDestructor && owner.Kind != ClassKind.Blittable) throw new UnsupportedException("class has no public destructor");
+            if (owner.NoHeap) throw new UnsupportedException("class deletes operator new (stack-only type)");
+            if (owner.Kind == ClassKind.Mirror) throw new UnsupportedException("mirror struct constructor (use the C# struct)");
+            if (fn.Parameters.Count == 1 && fn.Parameters[0].Type is CppReferenceType or CppUnexposedType && IsSelfType(fn.Parameters[0].Type, owner))
+                throw new UnsupportedException("copy or move constructor (use Clone)");
+        }
+        if (owner is { Kind: ClassKind.Mirror } && m.Kind == MemberKind.Method && !m.IsConstMethod)
+            throw new UnsupportedException("non-const method of a mirror struct");
+        if (owner != null && m.Kind == MemberKind.Method && owner.Kind == ClassKind.Blittable && m.Fn!.IsPureVirtual)
+            throw new UnsupportedException("pure virtual");
+
+        var ps = new List<ParamPlan>();
+        var types = new List<TRef>();
+        for (var i = 0; i < fn.Parameters.Count; i++)
+        {
+            var p = fn.Parameters[i];
+            var (t, _) = _types.Resolve(p.Type);
+            types.Add(t);
+            if (t is TFnPtr || t is TPtr { Elem: TFnPtr } || t is TTemplate { Kind: "function" } || t is TLRef { Elem: TTemplate { Kind: "function" } })
+                throw new UnsupportedException("callback parameter (see manual bindings)");
+            ps.Add(Marshal.Param(t, p.Name, i, DefaultOf(p), null));
+        }
+        ApplySpanPairs(m, fn, ps, types);
+
+        ReturnPlan ret;
+        if (m.Kind == MemberKind.Constructor)
+            ret = ConstructorReturn(owner!);
+        else
+        {
+            var (rt, _) = _types.Resolve(fn.ReturnType);
+            ret = Marshal.Return(rt, Ownership(m), m.Owner, m.IsStatic);
+        }
+        ApplyNullability(m, ret);
+        if (ps.Any(p => p.CppPost.Count > 0) && ret.CppType is TLRef)
+            throw new UnsupportedException("out parameter with a reference return");
+
+        // Default arguments: the first index from which every parameter has a default.
+        var n = fn.Parameters.Count;
+        var k = n;
+        while (k > 0 && DefaultOf(fn.Parameters[k - 1]) != null) k--;
+        var allSimple = Enumerable.Range(k, n - k).All(i => ps[i].RawOmitArgs != null);
+
+        var name = CsName(m);
+        if (allSimple)
+        {
+            var thunk = MakeThunk(m, ps, ret, n, overloadAware: true);
+            var optionalOk = Enumerable.Range(k, n - k).All(i => ps[i].Hidden || ps[i].CsDefault != null);
+            if (optionalOk)
+                AddCsMethods(m, name, thunk, ps, ret, n, useDefaults: true);
+            else
+                for (var a = n; a >= k; a--)
+                    AddCsMethods(m, name, thunk, ps, ret, a, useDefaults: false);
+        }
+        else
+        {
+            for (var a = n; a >= k; a--)
+            {
+                var thunk = MakeThunk(m, ps.Take(a).ToList(), ret, a, overloadAware: true);
+                AddCsMethods(m, name, thunk, ps.Take(a).ToList(), ret, a, useDefaults: false);
+            }
+        }
+    }
+
+    void ApplyNullability(MemberModel m, ReturnPlan ret)
+    {
+        if (config.NonNull.Contains(m.CppQualified, m.Signature) && ret.PubType.EndsWith("?", StringComparison.Ordinal))
+        {
+            ret.PubType = ret.PubType.TrimEnd('?');
+            if (ret.CsReturn != null && !ret.CsReturn.EndsWith("!", StringComparison.Ordinal)) ret.CsReturn += "!";
+        }
+        else if (config.Nullable.Contains(m.CppQualified, m.Signature) && ret.Wrapper != null && !ret.PubType.EndsWith("?", StringComparison.Ordinal))
+        {
+            ret.PubType += "?";
+            if (ret.CsReturn != null) ret.CsReturn = ret.CsReturn.TrimEnd('!');
+        }
+    }
+
+    /// <summary>The default argument of a parameter. CppAst reports the bound of an array parameter (T x[4]) as its init expression.</summary>
+    public static CppExpression? DefaultOf(CppParameter p)
+    {
+        var t = p.Type;
+        while (t is CppQualifiedType q) t = q.ElementType;
+        return t is CppArrayType ? null : p.InitExpression;
+    }
+
+    static bool IsSelfType(CppType t, ClassModel owner)
+    {
+        if (t is CppReferenceType r)
+        {
+            var e = r.ElementType is CppQualifiedType q ? q.ElementType : r.ElementType;
+            return e is CppClass c && c.FullName == owner.CppName;
+        }
+        return t is CppUnexposedType u && u.Name.Replace(" ", "").TrimEnd('&') == owner.CppName.Replace(" ", "");
+    }
+
+    ReturnPlan ConstructorReturn(ClassModel owner)
+    {
+        var plan = new ReturnPlan();
+        if (owner.Kind == ClassKind.Blittable)
+        {
+            plan.COutParams.Add(($"{owner.CppName}*", "__ret"));
+            plan.CppBody = call => $"*__ret = {call};";
+            plan.RawOutParams.Add(($"{owner.CsFullName}*", "__ret"));
+            plan.PubType = owner.CsFullName;
+            plan.CsPre.Add($"{owner.CsFullName} __ret;");
+            plan.RawOutArgs.Add("&__ret");
+            plan.CsCall = call => call + ";";
+            plan.CsReturn = "__ret";
+            return plan;
+        }
+        plan.CRet = $"{owner.CppName}*";
+        plan.CppBody = call => $"return {call};";
+        plan.RawRet = "nint";
+        plan.PubType = owner.CsFullName;
+        plan.CsCall = call => $"var __r = {call};";
+        plan.CsReturn = "__r";
+        plan.Alloc = "wrapper";
+        return plan;
+    }
+
+    static readonly HashSet<string> CountNames = ["count", "n", "len", "length", "size", "numPoints", "numPts"];
+
+    void ApplySpanPairs(MemberModel m, CppFunction fn, List<ParamPlan> ps, List<TRef> types)
+    {
+        string? configured = config.SpanPairs.TryMatch(m.CppQualified, m.Signature, out var pair) ? pair : null;
+        for (var i = 0; i + 1 < ps.Count; i++)
+        {
+            if (types[i] is not TPtr ptr || types[i + 1] is not TPrim countType || countType.IsBool) continue;
+            if (ptr.Elem is TPrim { IsChar: true } && ptr.ConstElem) continue;
+            var countName = fn.Parameters[i + 1].Name;
+            var isVoid = ptr.Elem is TVoid;
+            bool byRule;
+            if (isVoid)
+                byRule = countName is "length" or "size" or "len" or "byteLength" or "byteSize" || countName.EndsWith("Size", StringComparison.Ordinal) || countName.EndsWith("Length", StringComparison.Ordinal);
+            else
+                byRule = Marshal.IsElementBlittable(ptr.Elem) && (CountNames.Contains(countName) || countName.EndsWith("Count", StringComparison.Ordinal) || countName.StartsWith("num", StringComparison.Ordinal));
+            var byConfig = configured != null && configured == $"{fn.Parameters[i].Name},{countName}";
+            if (!byRule && !byConfig) continue;
+            if (!isVoid && !Marshal.IsElementBlittable(ptr.Elem)) continue;
+            Marshal.MakeSpanPair(ps[i], ptr, ps[i + 1], countType);
+            // A preceding pointer with the same element type shares the count (mapPoints(dst, src, count)).
+            if (i > 0 && types[i - 1] is TPtr prev && prev.Elem == ptr.Elem && !ps[i - 1].Hidden)
+            {
+                var prevPlan = ps[i - 1];
+                var dummy = new ParamPlan { Name = "__unused", Index = -1 };
+                Marshal.MakeSpanPair(prevPlan, prev, dummy, countType);
+                prevPlan.CsPre.Add($"if ({prevPlan.Name}.Length < {ps[i].Name}.Length) throw new global::System.ArgumentException(\"Destination is shorter than the source.\", nameof({prevPlan.Name}));");
+            }
+            i++;
+        }
+    }
+
+    // ------------------------------------------------------------------ thunks
+
+    string ThunkBase(MemberModel m)
+    {
+        var scope = m.Owner switch
+        {
+            ClassModel c => c.CIdent,
+            StaticClassModel { IsNamespace: true } s => Naming.CIdent(s.CppName),
+            _ => "",
+        };
+        var name = m.Kind == MemberKind.Constructor ? "new" : m.Fn?.Name ?? m.Field!.Name;
+        return scope.Length > 0 ? $"nskia_{scope}_{name}" : $"nskia_{Naming.CIdent(m.CppQualified)}";
+    }
+
+    bool IsOverloaded(MemberModel m)
+    {
+        var baseName = ThunkBase(m);
+        return MembersOf(m.Owner).Count(o => o != m && o.Fn != null && ThunkBase(o) == baseName) > 0;
+    }
+
+    ThunkModel MakeThunk(MemberModel m, List<ParamPlan> ps, ReturnPlan ret, int arity, bool overloadAware, string suffix = "")
+    {
+        var baseName = ThunkBase(m) + suffix;
+        var fullArity = m.Fn?.Parameters.Count ?? 0;
+        var name = baseName;
+        if (IsOverloaded(m) || arity != fullArity || _thunkNames.Contains(name))
+            name = baseName + "_" + Naming.Hash8(m.Signature + "#" + arity);
+        if (!_thunkNames.Add(name))
+            name = baseName + "_" + Naming.Hash8(m.Signature + "#" + arity + "#" + m.Owner.CppName + "#" + suffix);
+        if (!_thunkNames.Contains(name)) _thunkNames.Add(name);
+
+        var t = new ThunkModel { Name = name, Module = m.Module, Header = m.Header };
+        var owner = m.Owner as ClassModel;
+        var hasSelf = !m.IsStatic && m.Kind is MemberKind.Method or MemberKind.Field;
+        if (hasSelf && owner != null)
+        {
+            var isConst = m.IsConstMethod;
+            switch (owner.Kind)
+            {
+                case ClassKind.Mirror:
+                    t.CParams.Add(($"const nskia_{owner.CIdent}*", "self"));
+                    t.RawParams.Add(($"global::NSkia.Interop.{owner.CsName}Twin*", "self"));
+                    break;
+                case ClassKind.Blittable:
+                    t.CParams.Add(((isConst ? "const " : "") + owner.CppName + "*", "self"));
+                    t.RawParams.Add(($"{owner.CsFullName}*", "self"));
+                    break;
+                default:
+                    t.CParams.Add(((isConst ? "const " : "") + owner.CppName + "*", "self"));
+                    t.RawParams.Add(("nint", "self"));
+                    break;
+            }
+        }
+        foreach (var p in ps)
+        {
+            t.CParams.AddRange(p.CParams);
+            t.RawParams.AddRange(p.RawParams);
+        }
+        t.CParams.AddRange(ret.COutParams);
+        t.RawParams.AddRange(ret.RawOutParams);
+        t.CReturn = ret.CRet;
+        t.RawReturn = ret.RawRet;
+
+        foreach (var p in ps) t.Body.AddRange(p.CppPre);
+        var args = string.Join(", ", ps.Select(p => p.CppArg));
+        string call;
+        if (m.Kind == MemberKind.Constructor)
+            call = owner!.Kind == ClassKind.Blittable ? $"{owner.CppName}({args})" : $"new {owner.CppName}({args})";
+        else if (m.Kind == MemberKind.FreeFunction)
+            call = $"{m.CppCallee}({args})";
+        else if (m.Kind is MemberKind.Constant or MemberKind.StaticField)
+            call = m.CppCallee;
+        else if (m.Kind == MemberKind.StaticMethod)
+            call = $"{owner!.CppName}::{m.CppCallee}({args})";
+        else if (owner!.Kind == ClassKind.Mirror)
+            call = $"nskia::from_twin(*self).{m.CppCallee}({args})";
+        else
+            call = $"self->{m.CppCallee}({args})";
+
+        var posts = ps.SelectMany(p => p.CppPost).ToList();
+        if (posts.Count > 0)
+        {
+            if (ret.CRet == "void" && ret.COutParams.Count == 0)
+            {
+                t.Body.Add(call + ";");
+                t.Body.AddRange(posts);
+            }
+            else
+            {
+                t.Body.Add($"auto __rv = {call};");
+                t.Body.AddRange(posts);
+                t.Body.Add(ret.CppBody("std::move(__rv)"));
+            }
+        }
+        else t.Body.Add(ret.CppBody(call));
+
+        t.Fast = config.FastFunctions.Contains(m.CppQualified, m.Signature);
+        m.Thunks.Add(t);
+        Thunks.Add(t);
+        return t;
+    }
+
+    // ------------------------------------------------------------------ C# methods
+
+    string CsName(MemberModel m)
+    {
+        if (config.Rename.TryMatch(m.CppQualified, m.Signature, out var renamed)) return renamed;
+        if (m.Kind == MemberKind.Constructor) return m.Owner.CsName;
+        var raw = m.Fn?.Name ?? m.Field!.Name;
+        if (m.Kind is MemberKind.Field) return Naming.Field(raw);
+        if (m.Kind is MemberKind.Constant or MemberKind.StaticField)
+            return raw.Length > 1 && raw[0] == 'k' && char.IsUpper(raw[1]) ? Naming.Pascal(raw.Substring(1)) : Naming.Pascal(raw);
+        return Naming.Pascal(raw);
+    }
+
+    void AddCsMethods(MemberModel m, string name, ThunkModel thunk, List<ParamPlan> allPs, ReturnPlan ret, int arity, bool useDefaults)
+    {
+        var included = allPs.Take(arity).ToList();
+        var omitted = allPs.Skip(arity).ToList();
+        if (omitted.Any(p => p.RawOmitArgs == null) && thunk.RawParams.Count > 0 && omitted.Count > 0 &&
+            thunk.CParams.Count != included.Sum(p => p.CParams.Count) + ret.COutParams.Count + (thunk.RawParams.Count > 0 && thunk.RawParams[0].Name == "self" ? 1 : 0))
+            throw new UnsupportedException("default argument that is not a literal");
+
+        var primary = Emit(m, name, thunk, included, omitted, ret, useDefaults, cstringRaw: false);
+        if (included.Any(p => p.IsCString))
+            Emit(m, name, thunk, included, omitted, ret, useDefaults: false, cstringRaw: true).IsPrimary = false;
+
+        if (m.Kind is MemberKind.Constructor) return;
+        if (ret.OwningWrapper && !ret.IsValueCopy && ret.Wrapper != null)
+            EmitInto(m, name, thunk, included, omitted, ret);
+        if (ret.IsValueCopy && ret.Wrapper is { IsCopyAssignable: true } && m.Fn != null)
+            EmitCopyInto(m, name, included, ret, arity);
+        if (ret.PubType.EndsWith("[]", StringComparison.Ordinal) && ret.CRet == "nskia_vector*")
+            EmitSpanDestination(m, name, thunk, included, omitted, ret, utf8: false, isVector: true);
+        if (ret.CRet == "nskia_string*")
+        {
+            EmitSpanDestination(m, name, thunk, included, omitted, ret, utf8: false, isVector: false);
+            EmitSpanDestination(m, name, thunk, included, omitted, ret, utf8: true, isVector: false);
+        }
+        _ = primary;
+    }
+
+    CsMethod NewMethod(MemberModel m, string name, ReturnPlan ret)
+    {
+        var cs = new CsMethod
+        {
+            Name = name, Member = m, ReturnType = ret.PubType, Ret = ret,
+            IsStatic = m.IsStatic && m.Kind != MemberKind.Constructor,
+            Kind = m.Kind == MemberKind.Constructor ? CsMethodKind.Constructor : CsMethodKind.Method,
+        };
+        cs.Alloc = ret.Alloc;
+        cs.ReadonlyStructMember = m.Owner is ClassModel { Kind: ClassKind.Blittable or ClassKind.Mirror } && m.IsConstMethod;
+        return cs;
+    }
+
+    List<string> SelfArgs(MemberModel m, ThunkModel thunk, CsMethod cs, List<string> pre, List<string> fixeds, List<string> post)
+    {
+        var args = new List<string>();
+        if (thunk.RawParams.Count == 0 || thunk.RawParams[0].Name != "self") return args;
+        var owner = (ClassModel)m.Owner;
+        switch (owner.Kind)
+        {
+            case ClassKind.Mirror:
+                pre.Add("var __self = ToTwin();");
+                args.Add("&__self");
+                post.Add("KeepAlive();");
+                break;
+            case ClassKind.Blittable when m.IsConstMethod:
+                pre.Add("var __self = this;");
+                args.Add("&__self");
+                break;
+            case ClassKind.Blittable:
+                fixeds.Add($"fixed ({owner.CsFullName}* __self = &this)");
+                args.Add("__self");
+                break;
+            default:
+                args.Add("Handle");
+                post.Add("global::System.GC.KeepAlive(this);");
+                break;
+        }
+        return args;
+    }
+
+    CsMethod Emit(MemberModel m, string name, ThunkModel thunk, List<ParamPlan> included, List<ParamPlan> omitted, ReturnPlan ret, bool useDefaults, bool cstringRaw)
+    {
+        var cs = NewMethod(m, name, ret);
+        var pre = new List<string>();
+        var fixeds = new List<string>();
+        var post = new List<string>();
+        var after = new List<string>();
+        var rawArgs = SelfArgs(m, thunk, cs, pre, fixeds, post);
+
+        foreach (var p in included)
+        {
+            if (cstringRaw && p.IsCString)
+            {
+                cs.Params.Add(("", "byte*", p.Name, null));
+                rawArgs.Add(p.Name);
+                continue;
+            }
+            if (!p.Hidden)
+                cs.Params.Add((p.PubModifier, p.PubType, p.Name, useDefaults ? p.CsDefault : null));
+            pre.AddRange(p.CsPre);
+            fixeds.AddRange(p.CsFixed);
+            rawArgs.AddRange(p.RawArgs);
+            post.AddRange(p.CsPost);
+            after.AddRange(p.CsAfter);
+            if (p.IsWrapper && cs.Alloc == "none") { }
+        }
+        var rawCount = thunk.RawParams.Count - ret.RawOutParams.Count;
+        foreach (var p in omitted)
+        {
+            if (rawArgs.Count >= rawCount) break;
+            rawArgs.AddRange(p.RawOmitArgs!);
+        }
+        rawArgs.AddRange(ret.RawOutArgs);
+        if (useDefaults)
+        {
+            // Optional parameters must be trailing; drop defaults that precede a required parameter.
+            var seenRequired = false;
+            for (var i = cs.Params.Count - 1; i >= 0; i--)
+            {
+                if (cs.Params[i].Default == null || cs.Params[i].Modifier is "ref" or "out") seenRequired = true;
+                else if (seenRequired) cs.Params[i] = cs.Params[i] with { Default = null };
+            }
+            for (var i = 0; i < cs.Params.Count; i++)
+                if (cs.Params[i].Modifier is "ref" or "out")
+                    cs.Params[i] = cs.Params[i] with { Default = null };
+        }
+
+        var call = $"global::NSkia.Interop.Native.{thunk.Module.NativeClass}.{thunk.RawName}({string.Join(", ", rawArgs)})";
+        var body = new List<string>();
+        body.AddRange(pre);
+        body.AddRange(ret.CsPre.Where(l => !l.StartsWith("fixed", StringComparison.Ordinal)));
+        var allFixed = fixeds.Concat(ret.CsPre.Where(l => l.StartsWith("fixed", StringComparison.Ordinal))).ToList();
+        var inner = new List<string>();
+        if (m.Kind == MemberKind.Constructor && ((ClassModel)m.Owner).Kind != ClassKind.Blittable)
+        {
+            inner.Add($"var __r = {call};");
+            inner.AddRange(post);
+            inner.AddRange(after);
+            inner.Add("InitOwned(__r);");
+        }
+        else
+        {
+            inner.Add(ret.CsCall(call));
+            inner.AddRange(post);
+            inner.AddRange(after);
+            if (ret.CsReturn != null) inner.Add($"return {ret.CsReturn};");
+        }
+        if (allFixed.Count > 0)
+        {
+            body.AddRange(allFixed);
+            body.Add("{");
+            body.AddRange(inner.Select(l => "    " + l));
+            body.Add("}");
+        }
+        else body.AddRange(inner);
+        cs.Body.AddRange(body);
+        if (included.Any(p => p.Consumes)) cs.Alloc = cs.Alloc == "none" ? "none" : cs.Alloc;
+        if (cs.Alloc == "wrapper") cs.AllocAlternative = name + "Into";
+        m.CsMethods.Add(cs);
+        return cs;
+    }
+
+    void EmitInto(MemberModel m, string name, ThunkModel thunk, List<ParamPlan> included, List<ParamPlan> omitted, ReturnPlan ret)
+    {
+        var intoRet = new ReturnPlan
+        {
+            PubType = "bool",
+            CsCall = c => $"var __r = {c};",
+            CsReturn = "destination.Reset(__r)",
+            Alloc = "none",
+        };
+        intoRet.RawOutArgs.AddRange(ret.RawOutArgs);
+        intoRet.RawOutParams.AddRange(ret.RawOutParams);
+        intoRet.CsPre.AddRange(ret.CsPre);
+        var cs = Emit(m, name + "Into", thunk, included, omitted, intoRet, useDefaults: false, cstringRaw: false);
+        cs.Params.Insert(0, ("", ret.Wrapper!.CsFullName, "destination", null));
+        cs.ReturnType = "bool";
+        cs.Body.Insert(0, "global::System.ArgumentNullException.ThrowIfNull(destination);");
+        cs.IsPrimary = false;
+    }
+
+    void EmitCopyInto(MemberModel m, string name, List<ParamPlan> included, ReturnPlan ret, int arity)
+    {
+        var cls = ret.Wrapper!;
+        var intoRet = new ReturnPlan
+        {
+            CRet = "void",
+            CppBody = call => $"*__dst = {call};",
+            PubType = "void",
+            CsCall = c => c + ";",
+        };
+        var dstPlan = new ParamPlan { Name = "destination", Index = 999 };
+        var thunk = MakeThunk(m, included, intoRet, arity, overloadAware: true, suffix: "_into");
+        thunk.CParams.Insert(thunk.CParams.Count > 0 && thunk.CParams[0].Name == "self" ? 1 : 0, ($"{cls.CppName}*", "__dst"));
+        thunk.RawParams.Insert(thunk.RawParams.Count > 0 && thunk.RawParams[0].Name == "self" ? 1 : 0, ("nint", "__dst"));
+        var cs = Emit(m, name + "Into", thunk, included, [], intoRet, useDefaults: false, cstringRaw: false);
+        cs.Params.Insert(0, ("", cls.CsFullName, "destination", null));
+        // Insert the destination handle after the self argument.
+        for (var i = 0; i < cs.Body.Count; i++)
+        {
+            var line = cs.Body[i];
+            var marker = $".{thunk.RawName}(";
+            var idx = line.IndexOf(marker, StringComparison.Ordinal);
+            if (idx < 0) continue;
+            var start = idx + marker.Length;
+            var hasSelf = thunk.RawParams[0].Name == "self";
+            if (hasSelf)
+            {
+                var comma = FindArgEnd(line, start);
+                line = line.Substring(0, comma) + ", destination.Handle" + line.Substring(comma);
+            }
+            else line = line.Substring(0, start) + "destination.Handle" + (thunk.RawParams.Count > 1 ? ", " : "") + line.Substring(start);
+            cs.Body[i] = line;
+        }
+        cs.Body.Insert(0, "global::System.ArgumentNullException.ThrowIfNull(destination);");
+        cs.Body.Add("global::System.GC.KeepAlive(destination);");
+        cs.IsPrimary = false;
+        _ = dstPlan;
+    }
+
+    static int FindArgEnd(string line, int start)
+    {
+        var depth = 0;
+        for (var i = start; i < line.Length; i++)
+        {
+            var ch = line[i];
+            if (ch == '(') depth++;
+            else if (ch == ')') { if (depth == 0) return i; depth--; }
+            else if (ch == ',' && depth == 0) return i;
+        }
+        return line.Length;
+    }
+
+    void EmitSpanDestination(MemberModel m, string name, ThunkModel thunk, List<ParamPlan> included, List<ParamPlan> omitted, ReturnPlan ret, bool utf8, bool isVector)
+    {
+        string elem;
+        string copy;
+        if (isVector)
+        {
+            elem = ret.PubType.Substring(0, ret.PubType.Length - 2);
+            copy = $"{Marshal.Rt}.NativeVector.CopyTo<{elem}>(__r, destination)";
+        }
+        else
+        {
+            elem = utf8 ? "byte" : "char";
+            copy = utf8 ? $"{Marshal.Rt}.NativeString.CopyUtf8To(__r, destination)" : $"{Marshal.Rt}.NativeString.CopyTo(__r, destination)";
+        }
+        var r = new ReturnPlan { PubType = "int", CsCall = c => $"var __r = {c};", CsReturn = copy };
+        var cs = Emit(m, name, thunk, included, omitted, r, useDefaults: false, cstringRaw: false);
+        cs.Params.Add(("", $"global::System.Span<{elem}>", utf8 ? "utf8Destination" : "destination", null));
+        cs.IsPrimary = false;
+    }
+
+    // ------------------------------------------------------------------ fields and constants
+
+    void BuildField(MemberModel m)
+    {
+        var owner = (ClassModel)m.Owner;
+        var f = m.Field!;
+        var (type, isConst) = _types.Resolve(f.Type);
+        if (f.IsBitField) throw new UnsupportedException("bit-field member");
+        if (type is TArray) throw new UnsupportedException("array field of a value class");
+        if (owner.Kind is ClassKind.Mirror) throw new UnsupportedException("field of a mirror struct (use the C# struct)");
+        if (!owner.IsObject) throw new UnsupportedException("field of a non-object type");
+        if (type is TTemplate { Kind: "unique_ptr" or "function" }) throw new UnsupportedException($"{((TTemplate)type).Kind} field");
+        if (type is TLRef) throw new UnsupportedException("reference field");
+        if (type is TPtr { Elem: TPrim { IsChar: true } }) throw new UnsupportedException("const char* field (the pointer would dangle)");
+
+        var name = CsName(m);
+        var ret = Marshal.Return(type, "borrowed", owner, false);
+        if (ret.Fluent) throw new UnsupportedException("self-typed field");
+        var getterMember = m;
+        var getter = MakeFieldThunk(m, ret, "_get_" + f.Name, call: $"self->{f.Name}", isGetter: true, null);
+        var gcs = Emit(m, name, getter, [], [], ret, false, false);
+        gcs.Kind = CsMethodKind.Getter;
+        gcs.PropertyName = name;
+        gcs.Name = "get_" + name;
+        if (isConst) return;
+        var plan = Marshal.Param(type, "value", 0, null, null);
+        if (plan.IsCString) throw new UnsupportedException("const char* field");
+        var setter = MakeFieldThunk(m, new ReturnPlan(), "_set_" + f.Name, call: null, isGetter: false, plan);
+        var scs = Emit(m, name, setter, [plan], [], new ReturnPlan(), false, false);
+        scs.Kind = CsMethodKind.Setter;
+        scs.PropertyName = name;
+        scs.Name = "set_" + name;
+        if (plan.IsWrapper && type is TPtr && Ownership(m).StartsWith("retainedBy", StringComparison.Ordinal))
+            scs.Body.Insert(0, $"__retained_{name} = value;");
+        _ = getterMember;
+    }
+
+    ThunkModel MakeFieldThunk(MemberModel m, ReturnPlan ret, string suffix, string? call, bool isGetter, ParamPlan? value)
+    {
+        var owner = (ClassModel)m.Owner;
+        var name = $"nskia_{owner.CIdent}{suffix}";
+        if (!_thunkNames.Add(name)) throw new UnsupportedException("thunk name collision " + name);
+        var t = new ThunkModel { Name = name, Module = m.Module, Header = m.Header };
+        t.CParams.Add(((isGetter ? "const " : "") + owner.CppName + "*", "self"));
+        t.RawParams.Add(("nint", "self"));
+        if (value != null)
+        {
+            t.CParams.AddRange(value.CParams);
+            t.RawParams.AddRange(value.RawParams);
+            t.Body.AddRange(value.CppPre);
+            t.Body.Add($"self->{m.Field!.Name} = {value.CppArg};");
+        }
+        t.CParams.AddRange(ret.COutParams);
+        t.RawParams.AddRange(ret.RawOutParams);
+        t.CReturn = ret.CRet;
+        t.RawReturn = ret.RawRet;
+        if (call != null) t.Body.Add(ret.CppBody(call));
+        m.Thunks.Add(t);
+        Thunks.Add(t);
+        return t;
+    }
+
+    void BuildConstant(MemberModel m)
+    {
+        var f = m.Field!;
+        var (type, _) = _types.Resolve(f.Type);
+        var name = CsName(m);
+        if (m.Owner is ClassModel { IsStruct: false } or StaticClassModel or ClassModel && f.InitValue?.Value is { } v && (type is TPrim || type is TEnum))
+        {
+            var cs = new CsMethod { Name = name, Member = m, Kind = CsMethodKind.Const, IsStatic = true };
+            string literal;
+            switch (type)
+            {
+                case TPrim p when p.IsBool:
+                    cs.ReturnType = "bool";
+                    literal = Convert.ToInt64(v) != 0 ? "true" : "false";
+                    break;
+                case TPrim p when p.IsSkColor:
+                    cs.ReturnType = "global::NSkia.SkColor";
+                    literal = $"new global::NSkia.SkColor(0x{Convert.ToUInt32(Convert.ToInt64(v) & 0xFFFFFFFF):X8})";
+                    cs.Kind = CsMethodKind.StaticGetter;
+                    break;
+                case TPrim p when p.Kind is CppPrimitiveKind.Float or CppPrimitiveKind.Double:
+                    cs.ReturnType = p.CsRaw;
+                    var d = Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture);
+                    if (double.IsNaN(d) || double.IsInfinity(d)) goto default;
+                    literal = d.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + (p.Kind == CppPrimitiveKind.Float ? "f" : "d");
+                    break;
+                case TPrim p:
+                    cs.ReturnType = p.CsRaw;
+                    literal = $"unchecked(({p.CsRaw}){Convert.ToInt64(v)})";
+                    break;
+                case TEnum e:
+                    cs.ReturnType = e.Enum.CsFullName;
+                    literal = $"({e.Enum.CsFullName}){Convert.ToInt64(v)}";
+                    break;
+                default:
+                    throw new UnsupportedException("constant without a literal value");
+            }
+            cs.Body.Add(literal);
+            m.CsMethods.Add(cs);
+            return;
+        }
+        if (m.Kind == MemberKind.Constant && m.Owner is StaticClassModel && type is TPrim or TEnum or TClass { Class.Kind: ClassKind.Blittable })
+        {
+            var ret = Marshal.Return(type, "", m.Owner, true);
+            var thunk = MakeThunk(m, [], ret, 0, overloadAware: false, suffix: "");
+            thunk.Body.Clear();
+            thunk.Body.Add(ret.CppBody(m.CppCallee));
+            var cs = Emit(m, name, thunk, [], [], ret, false, false);
+            cs.Kind = CsMethodKind.StaticGetter;
+            return;
+        }
+        if (m.Kind == MemberKind.StaticField && m.Owner is ClassModel owner && type is TPrim or TEnum or TClass { Class.Kind: ClassKind.Blittable })
+        {
+            var ret = Marshal.Return(type, "", owner, true);
+            var thunk = MakeFieldThunkStatic(m, ret, owner);
+            var cs = Emit(m, name, thunk, [], [], ret, false, false);
+            cs.Kind = CsMethodKind.StaticGetter;
+            cs.IsStatic = true;
+            return;
+        }
+        throw new UnsupportedException("constant of type " + type.Cpp);
+    }
+
+    ThunkModel MakeFieldThunkStatic(MemberModel m, ReturnPlan ret, ClassModel owner)
+    {
+        var name = $"nskia_{owner.CIdent}_get_{m.Field!.Name}";
+        if (!_thunkNames.Add(name)) throw new UnsupportedException("thunk name collision " + name);
+        var t = new ThunkModel { Name = name, Module = m.Module, Header = m.Header, CReturn = ret.CRet, RawReturn = ret.RawRet };
+        t.CParams.AddRange(ret.COutParams);
+        t.RawParams.AddRange(ret.RawOutParams);
+        t.Body.Add(ret.CppBody($"{owner.CppName}::{m.Field.Name}"));
+        m.Thunks.Add(t);
+        Thunks.Add(t);
+        return t;
+    }
+
+    // ------------------------------------------------------------------ lifetime thunks
+
+    public List<ThunkModel> LifetimeThunks { get; } = new();
+
+    void BuildLifetime(ClassModel cls)
+    {
+        ThunkModel Add(string name, string ret, string rawRet, List<(string, string)> cps, List<(string, string)> rps, string body)
+        {
+            var t = new ThunkModel { Name = name, Module = cls.Module, Header = cls.Header, CReturn = ret, RawReturn = rawRet };
+            t.CParams.AddRange(cps);
+            t.RawParams.AddRange(rps);
+            t.Body.Add(body);
+            if (!_thunkNames.Add(name)) throw new InvalidOperationException("duplicate " + name);
+            Thunks.Add(t);
+            LifetimeThunks.Add(t);
+            return t;
+        }
+
+        if (cls.IsRefCounted && cls.IsNVRefCnt)
+        {
+            Add($"nskia_{cls.CIdent}_unref", "void", "void", [($"const {cls.CppName}*", "self")], [("nint", "self")], "self->unref();");
+            Add($"nskia_{cls.CIdent}_ref", "void", "void", [($"const {cls.CppName}*", "self")], [("nint", "self")], "self->ref();");
+            Add($"nskia_{cls.CIdent}_unique", "uint8_t", "byte", [($"const {cls.CppName}*", "self")], [("nint", "self")], "return self->unique() ? 1 : 0;");
+        }
+        if (cls.Kind is ClassKind.Owned or ClassKind.ValueClass && cls.HasPublicDestructor)
+            Add($"nskia_{cls.CIdent}_delete", "void", "void", [($"{cls.CppName}*", "self")], [("nint", "self")], "delete self;");
+        if (cls.Kind == ClassKind.ValueClass && cls.IsCopyable && cls.HasPublicDestructor && !cls.IsAbstract)
+            Add($"nskia_{cls.CIdent}_copy", $"{cls.CppName}*", "nint", [($"const {cls.CppName}*", "self")], [("nint", "self")], $"return new {cls.CppName}(*self);");
+        if (cls.Kind == ClassKind.ValueClass && cls.IsCopyAssignable)
+            Add($"nskia_{cls.CIdent}_assign", "void", "void", [($"{cls.CppName}*", "self"), ($"const {cls.CppName}*", "src")], [("nint", "self"), ("nint", "src")], "*self = *src;");
+    }
+
+    // ------------------------------------------------------------------ collisions, properties, hiding
+
+    void ResolveCollisions(TypeModel owner)
+    {
+        var nestedNames = owner.Nested.Select(n => n.CsName).ToHashSet();
+        var seen = new Dictionary<string, CsMethod>();
+        foreach (var m in MembersOf(owner).Where(m => m.State == DeclState.Bound))
+        {
+            foreach (var cs in m.CsMethods.ToList())
+            {
+                if (cs.Kind is CsMethodKind.Getter or CsMethodKind.Setter) continue;
+                if (cs.Kind != CsMethodKind.Constructor && (cs.Name == owner.CsName || nestedNames.Contains(cs.Name)))
+                    cs.Name = cs.Kind == CsMethodKind.Const || cs.Kind == CsMethodKind.StaticGetter ? cs.Name + "Value" : "Get" + cs.Name;
+                if (cs.Kind == CsMethodKind.Constructor && owner is ClassModel { IsStruct: true } && cs.Params.Count == 0)
+                {
+                    cs.Kind = CsMethodKind.Method;
+                    cs.IsStatic = true;
+                    cs.Name = "Create";
+                }
+                var key = cs.Kind is CsMethodKind.Const or CsMethodKind.StaticGetter ? cs.Name : cs.Key;
+                if (seen.TryGetValue(key, out var existing) || seen.ContainsKey("prop:" + cs.Name) && cs.Kind is CsMethodKind.Method)
+                {
+                    m.CsMethods.Remove(cs);
+                    if (cs.IsPrimary && m.CsMethods.All(x => !x.IsPrimary))
+                        m.Fail(DeclState.Unsupported, $"C# signature collides with {existing?.Member.Signature ?? key}");
+                    continue;
+                }
+                seen[key] = cs;
+                if (cs.Kind is CsMethodKind.Const or CsMethodKind.StaticGetter) seen["prop:" + cs.Name] = cs;
+            }
+            if (m.CsMethods.Count == 0 && m.State == DeclState.Bound)
+                m.Fail(DeclState.Unsupported, "no C# member left after collision checks");
+        }
+        // Field properties against method names.
+        foreach (var m in MembersOf(owner).Where(m => m.State == DeclState.Bound && m.Kind == MemberKind.Field))
+        {
+            var g = m.CsMethods.FirstOrDefault(c => c.Kind == CsMethodKind.Getter);
+            if (g == null) continue;
+            var clash = nestedNames.Contains(g.PropertyName!) || g.PropertyName == owner.CsName || seen.Keys.Any(k => k.StartsWith(g.PropertyName + "(", StringComparison.Ordinal));
+            if (clash)
+                foreach (var c in m.CsMethods) c.PropertyName = c.PropertyName + "Field";
+        }
+    }
+
+    void PromoteProperties(ClassModel cls)
+    {
+        var members = cls.Members.Where(m => m.State == DeclState.Bound && m.Kind == MemberKind.Method).ToList();
+        var methods = members.SelectMany(m => m.CsMethods).Where(c => c.Kind == CsMethodKind.Method && !c.IsStatic).ToList();
+        var nestedNames = cls.Nested.Select(n => n.CsName).ToHashSet();
+        var usedNames = methods.Select(c => c.Name).Concat(cls.Members.SelectMany(m => m.CsMethods).Where(c => c.PropertyName != null).Select(c => c.PropertyName!)).ToHashSet();
+
+        bool IsGetterShape(CsMethod c) => c.IsPrimary && c.Params.Count == 0 && c.ReturnType != "void" && c.Ret is { IsCheapForProperty: true }
+                                          && c.Member.IsConstMethod && !c.Member.Fn!.IsPureVirtual | true;
+
+        foreach (var getter in methods.Where(IsGetterShape).ToList())
+        {
+            var cpp = getter.Member.Fn!.Name;
+            if (config.ForceMethod.Contains(getter.Member.CppQualified)) continue;
+            string? prop = null;
+            string? setterName = null;
+            if (cpp.StartsWith("get", StringComparison.Ordinal) && cpp.Length > 3 && char.IsUpper(cpp[3]))
+            {
+                prop = Naming.Pascal(cpp.Substring(3));
+                setterName = "Set" + prop;
+            }
+            else if (cpp.StartsWith("is", StringComparison.Ordinal) && cpp.Length > 2 && char.IsUpper(cpp[2]))
+            {
+                var stem = Naming.Pascal(cpp.Substring(2));
+                setterName = "Set" + stem;
+                prop = methods.Any(s => s.Name == setterName) ? stem : "Is" + stem;
+            }
+            else if (cpp.StartsWith("has", StringComparison.Ordinal) && cpp.Length > 3 && char.IsUpper(cpp[3]))
+                prop = "Has" + Naming.Pascal(cpp.Substring(3));
+            else if (char.IsLower(cpp[0]) && !config.PropertyVerbDenylist.Contains(Naming.FirstWord(cpp)))
+            {
+                prop = Naming.Pascal(cpp);
+                setterName = "Set" + prop;
+            }
+            if (prop == null) continue;
+            if (getter.ReturnType == "bool" && !cpp.StartsWith("is", StringComparison.Ordinal) && !cpp.StartsWith("has", StringComparison.Ordinal) && !cpp.StartsWith("get", StringComparison.Ordinal) && !config.ForceProperty.Contains(getter.Member.CppQualified))
+            {
+                // A bare bool noun is fine (empty() is not): require a get/is/has prefix for bools.
+                continue;
+            }
+            if (getter.Ret!.BorrowedWrapper && !getter.Body.Any(l => l.Contains("this)", StringComparison.Ordinal))) continue;
+
+            var setter = setterName == null ? null : methods.FirstOrDefault(s => s.Name == setterName && s.Params.Count == 1 && s.ReturnType == "void"
+                                                                                && s.Params[0].Type.TrimEnd('?') == getter.ReturnType.TrimEnd('?') && s.Params[0].Modifier is "" or "in");
+            var collides = nestedNames.Contains(prop) || prop == cls.CsName
+                           || methods.Any(o => o != getter && o != setter && o.Name == prop)
+                           || cls.Members.SelectMany(m => m.CsMethods).Any(c => c.PropertyName == prop && c != getter && c != setter);
+            if (collides) continue;
+            if (methods.Count(o => o.Name == getter.Name) > 1 && !config.ForceProperty.Contains(getter.Member.CppQualified)) continue;
+
+            getter.Kind = CsMethodKind.Getter;
+            getter.PropertyName = prop;
+            getter.Member.PromotedTo = prop;
+            if (getter.Ret.BorrowedWrapper && getter.Params.Count == 0) getter.Cacheable = true;
+            if (setter != null)
+            {
+                setter.Kind = CsMethodKind.Setter;
+                setter.PropertyName = prop;
+                // The overload with extra (defaulted) parameters stays a method only if it was emitted separately.
+                setter.Member.PromotedTo = prop;
+                if (setter.Params[0].Modifier == "in") setter.Params[0] = setter.Params[0] with { Modifier = "" };
+            }
+            usedNames.Add(prop);
+        }
+
+        // Borrowed returns without parameters that stayed methods are still cached.
+        foreach (var c in methods.Where(c => c.Kind == CsMethodKind.Method && c.Params.Count == 0 && c.Ret is { BorrowedWrapper: true } && c.Body.Any(l => l.Contains(", this)", StringComparison.Ordinal))))
+            c.Cacheable = true;
+    }
+
+    void MarkHiding(ClassModel cls)
+    {
+        if (cls.Base == null) return;
+        var baseKeys = new HashSet<string>();
+        var baseProps = new HashSet<string>();
+        foreach (var b in cls.BaseChain())
+            foreach (var cs in b.Members.SelectMany(m => m.CsMethods))
+            {
+                if (cs.PropertyName != null) baseProps.Add(cs.PropertyName);
+                else baseKeys.Add(cs.Name);
+                baseKeys.Add(cs.Key);
+            }
+        foreach (var cs in cls.Members.SelectMany(m => m.CsMethods))
+        {
+            if (cs.PropertyName != null)
+                cs.IsNew = baseProps.Contains(cs.PropertyName) || baseKeys.Any(k => k.StartsWith(cs.PropertyName + "(", StringComparison.Ordinal));
+            else
+                cs.IsNew = baseKeys.Contains(cs.Key) || baseProps.Contains(cs.Name) || cs.Kind is CsMethodKind.Const or CsMethodKind.StaticGetter && baseKeys.Contains(cs.Name);
+        }
+    }
+}

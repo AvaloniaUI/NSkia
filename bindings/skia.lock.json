@@ -1,0 +1,12 @@
+{
+  "repository": "JetBrains/skia",
+  "tag": "m158-1d20173233",
+  "milestone": 158,
+  "version": "158.0.0",
+  "assets": {
+    "linux-x64-Release":   { "name": "Skia-m158-1d20173233-linux-Release-x64.zip",   "size": 43663321,  "sha256": "48fc0d31527f6a53af7993ef1608e3e694834cfa05e84bc06b1cca113821d73a" },
+    "linux-arm64-Release": { "name": "Skia-m158-1d20173233-linux-Release-arm64.zip", "size": 43575488,  "sha256": "39f9c595cbd09ee6c2fa1d5941572f84a93c2aa4f1af8448f5261d76b47f6db1" },
+    "linux-x64-Debug":     { "name": "Skia-m158-1d20173233-linux-Debug-x64.zip",     "size": 647417256, "sha256": "826a5795857d5ce19e7b2d32d314fc76ec1fe94f2e988c48282a2408c44db46f" },
+    "linux-arm64-Debug":   { "name": "Skia-m158-1d20173233-linux-Debug-arm64.zip",   "size": 645834792, "sha256": "23bc21d2c9cdd9413566b35b3282d152bc94146c34b4223e476944b510dda223" }
+  }
+}

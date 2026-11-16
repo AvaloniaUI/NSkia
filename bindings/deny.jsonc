@@ -1,0 +1,28 @@
+// Declarations that are not bound, with the reason. Keys are C++ qualified names; "*" is a wildcard.
+// A key with "(" matches one overload: "Name(param types)". Every entry must match a declaration.
+{
+  "deny": {
+    // The caller always supplies a GetProc, so libnskia.so has no libGL, libEGL or libX11 dependency (spec 4.6).
+    "GrGLMakeNativeInterface": "needs libGL; pass a GetProc to GrGLInterface.Create",
+    "GrDirectContexts::MakeGL(const GrContextOptions&)": "uses the native GL interface; pass an interface",
+    "GrDirectContexts::MakeGL()": "uses the native GL interface; pass an interface",
+    "SkExecutor": "SkExecutor is out of scope for v1",
+    "GrGLInterfaces::MakeWebGL": "not in the Linux archives (WebGL only)",
+
+    // Declared by the headers but not compiled into the Linux archives (-z defs finds these).
+    "SkAvifDecoder::*": "AVIF is not in the Linux archives",
+    "SkBmpRustDecoder::*": "Rust codecs are not in the Linux archives",
+    "SkPngRustDecoder::*": "Rust codecs are not in the Linux archives",
+    "SkPngRustEncoder::*": "Rust codecs are not in the Linux archives",
+    "SkJpegxlDecoder::*": "JPEG XL is not in the Linux archives",
+    "SkICCFloatToTable16": "not in the Linux archives",
+    "SkICCFloatXYZD50ToGrid16Lab": "not in the Linux archives",
+    "SkShapers::Primitive::TrivialBiDiRunIterator": "not in the Linux archives",
+    "SkShapers::Primitive::TrivialScriptRunIterator": "not in the Linux archives"
+  },
+  // Declarations bound by hand-written code in native/manual and src/NSkia.
+  "manual": {
+    "SkRefCntBase": "runtime base class SkRefCntObject",
+    "SkRefCnt": "runtime base class SkRefCntObject"
+  }
+}

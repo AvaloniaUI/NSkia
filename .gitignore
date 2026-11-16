@@ -487,3 +487,12 @@ $RECYCLE.BIN/
 *.swp
 
 CLAUDE.md
+
+# NSkia
+external/skia/
+external/sysroot/
+src/NSkia/Generated/
+native/generated/
+native/out/
+.nuke/temp/
+native/obj/

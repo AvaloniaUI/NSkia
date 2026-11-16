@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+        <RuntimeIdentifiers>linux-x64;linux-arm64</RuntimeIdentifiers>
+        <NoWarn>$(NoWarn);CS8981</NoWarn>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="ClangSharp" />
+        <PackageReference Include="libclang.runtime.linux-x64" />
+        <PackageReference Include="libclang.runtime.linux-arm64" />
+        <PackageReference Include="libclangsharp.runtime.linux-x64" />
+        <PackageReference Include="libclangsharp.runtime.linux-arm64" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\external\CppAst.NET\src\CppAst\CppAst.csproj" />
+    </ItemGroup>
+
+</Project>
