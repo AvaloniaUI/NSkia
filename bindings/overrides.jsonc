@@ -23,10 +23,12 @@
   "mirrorStructs": ["SkImageInfo", "SkColorInfo", "SkPixmap"],
   "internedTypes": ["SkColorSpace", "SkTypeface", "SkFontMgr"],
   "forceMethod": [],
-  "forceProperty": [],
+  "forceProperty": ["SkSurface::getCanvas"],
   "flagsEnums": [],
   "staticClassNames": {
-    "SkColor.h": "SkColors"
+    "SkColor.h": "SkColors",
+    "skpathutils": "SkPathUtils",
+    "SkShapers::unicode": "Unicode"
   },
   "bindSpecializations": {
     "SkColor4f": "SkColor4f"

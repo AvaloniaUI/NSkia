@@ -126,7 +126,7 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
         foreach (var (cpp, cs, value) in e.Members)
         {
             if (!seen.Add(cs)) continue;
-            var lit = e.Underlying.CsRaw is "uint" or "ulong" or "byte" or "ushort" ? $"unchecked(({e.Underlying.CsRaw}){value})" : value.ToString();
+            var lit = e.Underlying.CsRaw is "uint" or "ulong" or "byte" or "ushort" ? $"unchecked(({e.Underlying.CsRaw})({value}))" : value.ToString();
             sb.AppendLine($"{i}    /// <summary><c>{Xml(cpp)}</c></summary>");
             sb.AppendLine($"{i}    {cs} = {lit},");
         }
@@ -190,25 +190,33 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
         var n = c.CsName;
         var hasBase = c.Base != null;
         var nw = hasBase ? "new " : "";
+        var adoptNew = c.BaseChain().Any(b => b.Kind != ClassKind.Interned) ? "new " : "";
+        var internNew = c.BaseChain().Any(b => b.Kind == ClassKind.Interned) ? "new " : "";
+        var userCreateEmpty = members.Any(m => m.CsMethods.Any(cs => cs.Name == "CreateEmpty" && cs.Params.Count == 0));
         var hasDefaultCtor = members.Any(m => m.Kind == MemberKind.Constructor && m.CsMethods.Any(cs => cs.Kind == CsMethodKind.Constructor && cs.Params.Count == 0));
         if (!hasDefaultCtor)
         {
             sb.AppendLine($"{i}/// <summary>Creates an empty wrapper. Use it as the destination of an <c>…Into</c> method.</summary>");
             sb.AppendLine($"{i}public {n}() {{ }}");
         }
-        sb.AppendLine($"{i}/// <summary>Creates an empty wrapper. Use it as the destination of an <c>…Into</c> method.</summary>");
-        sb.AppendLine($"{i}public static {nw}{n} CreateEmpty() => new {n}({Rt}.SkObject.EmptyTag.Value);");
+        if (!userCreateEmpty && !c.BaseChain().Any(b => b.Members.Any(m => m.CsMethods.Any(cs => cs.Name == "CreateEmpty"))))
+        {
+            sb.AppendLine($"{i}/// <summary>Creates an empty wrapper. Use it as the destination of an <c>…Into</c> method.</summary>");
+            sb.AppendLine($"{i}public static {nw}{n} CreateEmpty() => new {n}({Rt}.SkObject.EmptyTag.Value);");
+        }
+        var prot = HasDerived(c) ? "protected" : "private";
         sb.AppendLine($"{i}/// <summary>Wraps a native pointer.</summary>");
-        sb.AppendLine($"{i}protected {n}(nint handle, bool owns, {Rt}.SkObject? parent) : base(handle, owns, parent) {{ }}");
+        sb.AppendLine($"{i}{prot} {n}(nint handle, bool owns, {Rt}.SkObject? parent) : base(handle, owns, parent) {{ OnCreated(); }}");
         sb.AppendLine($"{i}/// <summary>Starts a constructor that adopts a native object.</summary>");
-        sb.AppendLine($"{i}protected {n}({Rt}.SkObject.ConstructTag tag) : base(tag) {{ }}");
+        sb.AppendLine($"{i}{prot} {n}({Rt}.SkObject.ConstructTag tag) : base(tag) {{ }}");
         sb.AppendLine($"{i}/// <summary>Creates an empty wrapper.</summary>");
-        sb.AppendLine($"{i}protected {n}({Rt}.SkObject.EmptyTag tag) : base(tag) {{ }}");
+        sb.AppendLine($"{i}{prot} {n}({Rt}.SkObject.EmptyTag tag) : base(tag) {{ }}");
+        sb.AppendLine($"{i}partial void OnCreated();");
 
         if (c.Kind == ClassKind.Interned)
         {
             sb.AppendLine($"{i}/// <summary>Returns the shared wrapper for a native pointer that carries one reference (section 7.5).</summary>");
-            sb.AppendLine($"{i}public static {nw}{n}? Intern(nint handle) => {Rt}.InternTable<{n}>.Intern(handle, &CreateOwned, &ReleaseNative);");
+            sb.AppendLine($"{i}public static {internNew}{n}? Intern(nint handle) => {Rt}.InternTable<{n}>.Intern(handle, &CreateOwned, &ReleaseNative);");
             sb.AppendLine($"{i}static {n} CreateOwned(nint handle) => new {n}(handle, true, null);");
             sb.AppendLine($"{i}/// <inheritdoc/>");
             sb.AppendLine($"{i}protected override bool IsInterned => true;");
@@ -218,7 +226,12 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
         else
         {
             sb.AppendLine($"{i}/// <summary>Takes ownership of a native pointer (one reference for ref-counted types). Returns null for a null pointer.</summary>");
-            sb.AppendLine($"{i}public static {nw}{n}? Adopt(nint handle) => handle == 0 ? null : new {n}(handle, true, null);");
+            sb.AppendLine($"{i}public static {adoptNew}{n}? Adopt(nint handle) => handle == 0 ? null : new {n}(handle, true, null);");
+            if (c.BaseChain().Any(b => b.Kind == ClassKind.Interned))
+            {
+                sb.AppendLine($"{i}/// <inheritdoc/>");
+                sb.AppendLine($"{i}protected override bool IsInterned => false;");
+            }
         }
         sb.AppendLine($"{i}/// <summary>Wraps a native pointer without taking ownership. <paramref name=\"parent\"/> is kept alive by the wrapper.</summary>");
         sb.AppendLine($"{i}public static {nw}{n}? Borrow(nint handle, {Rt}.SkObject? parent) => handle == 0 ? null : new {n}(handle, false, parent);");
@@ -280,7 +293,9 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
             : $"{i}[global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]");
         sb.AppendLine($"{i}public unsafe partial struct {c.CsName} : global::System.IEquatable<{c.CsName}>");
         sb.AppendLine($"{i}{{");
-        foreach (var d in decls) sb.AppendLine($"{i}    {d}");
+        foreach (var d in decls)
+            foreach (var line in d.Split('\n'))
+                sb.AppendLine($"{i}    {line}");
         sb.AppendLine();
         sb.AppendLine($"{i}    /// <summary>Compares the bytes of both values.</summary>");
         sb.AppendLine($"{i}    public readonly bool Equals({c.CsName} other) {{ var a = this; return new global::System.ReadOnlySpan<byte>(&a, sizeof({c.CsName})).SequenceEqual(new global::System.ReadOnlySpan<byte>(&other, sizeof({c.CsName}))); }}");
@@ -307,6 +322,7 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
         foreach (var f in fields)
         {
             var (decl, size, align) = FieldDecl(f, ref anon);
+            if (c.IsSpecialization) f.OffsetOverride = Align(offset, align);
             var natural = Align(offset, align);
             if (natural != f.Offset) explicitLayout = true;
             offset = f.Offset + size;
@@ -315,7 +331,16 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
         if (Align(offset, Math.Max(1, c.AlignOf)) != c.SizeOf) explicitLayout = true;
         if (fields.Any(f => f.Cpp.IsAnonymous || string.IsNullOrEmpty(f.Cpp.Name))) explicitLayout = true;
         foreach (var (off, decl) in entries)
-            decls.Add(explicitLayout ? $"[global::System.Runtime.InteropServices.FieldOffset({off})] {decl}" : decl);
+        {
+            if (!explicitLayout) { decls.Add(decl); continue; }
+            var docEnd = decl.IndexOf('\n');
+            if (docEnd >= 0)
+            {
+                decls.Add(decl.Substring(0, docEnd));
+                decls.Add($"[global::System.Runtime.InteropServices.FieldOffset({off})] {decl.Substring(docEnd + 1)}");
+            }
+            else decls.Add($"[global::System.Runtime.InteropServices.FieldOffset({off})] {decl}");
+        }
         return (explicitLayout, decls);
     }
 
@@ -325,7 +350,7 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
     {
         var name = f.IsPublic && !string.IsNullOrEmpty(f.Cpp.Name) ? f.CsName : "_" + (string.IsNullOrEmpty(f.Cpp.Name) ? "anon" + anon++ : f.Cpp.Name);
         var vis = f.IsPublic && !string.IsNullOrEmpty(f.Cpp.Name) ? "public" : "private";
-        var doc = f.IsPublic ? $"/// <summary><c>{Xml(f.Cpp.Name)}</c></summary> " : "";
+        var doc = f.IsPublic ? $"/// <summary><c>{Xml(f.Cpp.Name)}</c></summary>\n" : "";
         switch (f.Type)
         {
             case TPrim p:
@@ -410,7 +435,9 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
                     EmitMethod(sb, setter!, level, nameOverride: "Set" + prop);
                     continue;
                 }
-                sb.AppendLine($"{i}public {(isNew ? "new " : "")}{type} {prop}");
+                var propRo = setter == null && ro.Length > 0 ? "readonly " : "";
+                if (setter == null) ro = "";
+                sb.AppendLine($"{i}public {(isNew ? "new " : "")}{propRo}{type} {prop}");
                 sb.AppendLine($"{i}{{");
                 if (getter.Cacheable)
                 {

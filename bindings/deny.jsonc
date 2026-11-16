@@ -23,6 +23,47 @@
   // Declarations bound by hand-written code in native/manual and src/NSkia.
   "manual": {
     "SkRefCntBase": "runtime base class SkRefCntObject",
-    "SkRefCnt": "runtime base class SkRefCntObject"
+    "SkRefCnt": "runtime base class SkRefCntObject",
+
+    // Mirror structs: trivial members are ported to C# (src/NSkia/MirrorStructs.cs), spec section 5.2.
+    "SkColorInfo::colorSpace": "ported to C#",
+    "SkColorInfo::refColorSpace": "ported to C#",
+    "SkColorInfo::colorType": "ported to C#",
+    "SkColorInfo::alphaType": "ported to C#",
+    "SkColorInfo::bytesPerPixel": "ported to C#",
+    "SkColorInfo::makeAlphaType": "ported to C# (WithAlphaType)",
+    "SkColorInfo::makeColorType": "ported to C# (WithColorType)",
+    "SkColorInfo::makeColorSpace": "ported to C# (WithColorSpace)",
+    "SkColorInfo::SkColorInfo": "C# constructor",
+    "SkImageInfo::width": "ported to C#",
+    "SkImageInfo::height": "ported to C#",
+    "SkImageInfo::colorType": "ported to C#",
+    "SkImageInfo::alphaType": "ported to C#",
+    "SkImageInfo::colorSpace": "ported to C#",
+    "SkImageInfo::refColorSpace": "ported to C#",
+    "SkImageInfo::isEmpty": "ported to C#",
+    "SkImageInfo::colorInfo": "ported to C#",
+    "SkImageInfo::dimensions": "ported to C#",
+    "SkImageInfo::bounds": "ported to C#",
+    "SkImageInfo::bytesPerPixel": "ported to C#",
+    "SkImageInfo::minRowBytes": "ported to C#",
+    "SkImageInfo::MakeN32Premul": "ported to C#",
+    "SkImageInfo::makeWH": "ported to C# (WithDimensions)",
+    "SkImageInfo::makeDimensions": "ported to C# (WithDimensions)",
+    "SkImageInfo::makeAlphaType": "ported to C# (WithAlphaType)",
+    "SkImageInfo::makeColorType": "ported to C# (WithColorType)",
+    "SkImageInfo::makeColorSpace": "ported to C# (WithColorSpace)",
+    "SkImageInfo::SkImageInfo": "C# constructor",
+    "SkPixmap::info": "ported to C#",
+    "SkPixmap::rowBytes": "ported to C#",
+    "SkPixmap::width": "ported to C#",
+    "SkPixmap::height": "ported to C#",
+    "SkPixmap::colorType": "ported to C#",
+    "SkPixmap::alphaType": "ported to C#",
+    "SkPixmap::colorSpace": "ported to C#",
+    "SkPixmap::refColorSpace": "ported to C#",
+    "SkPixmap::addr": "ported to C# (Address)",
+    "SkPixmap::computeByteSize": "ported to C# (ByteSize)",
+    "SkPixmap::SkPixmap": "C# constructor"
   }
 }

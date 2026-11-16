@@ -551,9 +551,9 @@ static class Marshal
         plan.RawParams.Add(("nint*", name));
         plan.RawParams.Add(("nuint", name + "Length"));
         plan.PubType = $"global::System.ReadOnlySpan<{elemClass.CsFullName}>";
-        plan.CsPre.Add($"using var __h{plan.Index} = new {Rt}.HandleArray({name}.Length <= {Rt}.HandleArray.StackCount ? stackalloc nint[{name}.Length] : default, {name}.Length);");
+        plan.CsPre.Add($"scoped global::System.Span<nint> __h{plan.Index} = {name}.Length <= {Rt}.HandleArray.StackCount ? stackalloc nint[{name}.Length] : new nint[{name}.Length];");
         plan.CsPre.Add($"for (var __i = 0; __i < {name}.Length; __i++) __h{plan.Index}[__i] = {Rt}.SkObject.HandleOrNull({name}[__i]);");
-        plan.CsFixed.Add($"fixed (nint* __p{plan.Index} = __h{plan.Index}.Span)");
+        plan.CsFixed.Add($"fixed (nint* __p{plan.Index} = __h{plan.Index})");
         plan.RawArgs.Add($"__p{plan.Index}");
         plan.RawArgs.Add($"(nuint){name}.Length");
         plan.CsPost.Add($"foreach (var __e in {name}) global::System.GC.KeepAlive(__e);");

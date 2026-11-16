@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+        <IsTrimmable>true</IsTrimmable>
+        <IsAotCompatible>true</IsAotCompatible>
+        <SignAssembly>true</SignAssembly>
+        <AssemblyOriginatorKeyFile>../../sign.snk</AssemblyOriginatorKeyFile>
+        <PublicSign>true</PublicSign>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <PackageId>NSkia</PackageId>
+        <Description>Slim, generated .NET bindings to Skia (Skia $(NSkiaTag)).</Description>
+        <PackageTags>skia;graphics;2d;nativeaot</PackageTags>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <NoWarn>$(NoWarn);CS1591</NoWarn>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <NSkiaRepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))</NSkiaRepoRoot>
+        <NSkiaGeneratedDir>$(MSBuildThisFileDirectory)Generated/</NSkiaGeneratedDir>
+        <NSkiaGeneratorProject>$(NSkiaRepoRoot)/src/NSkia.Generator/NSkia.Generator.csproj</NSkiaGeneratorProject>
+        <NSkiaGenerateStamp>$(NSkiaGeneratedDir).inputs.stamp</NSkiaGenerateStamp>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Remove="Generated/**" />
+        <None Include="$(NSkiaRepoRoot)/README.md" Pack="true" PackagePath="/" Condition="Exists('$(NSkiaRepoRoot)/README.md')" />
+        <NSkiaGenerateInput Include="$(NSkiaRepoRoot)/bindings/*.json*;$(NSkiaRepoRoot)/bindings/*.rsp;$(NSkiaRepoRoot)/src/NSkia.Generator/*.cs;$(NSkiaRepoRoot)/src/NSkia.Generator/*.csproj" />
+    </ItemGroup>
+
+    <Target Name="NSkiaGenerate" BeforeTargets="CoreCompile;BeforeBuild" Inputs="@(NSkiaGenerateInput)" Outputs="$(NSkiaGenerateStamp)" Condition="'$(NSkiaSkipGenerate)' != 'true'">
+        <Message Importance="high" Text="NSkia: generating bindings (src/NSkia.Generator)" />
+        <Exec Command="dotnet run --project &quot;$(NSkiaGeneratorProject)&quot; -c Release -- --root &quot;$(NSkiaRepoRoot)&quot;" WorkingDirectory="$(NSkiaRepoRoot)" />
+        <Touch Files="$(NSkiaGenerateStamp)" AlwaysCreate="true" />
+    </Target>
+
+    <Target Name="NSkiaIncludeGenerated" BeforeTargets="CoreCompile" AfterTargets="NSkiaGenerate">
+        <ItemGroup>
+            <Compile Include="$(NSkiaGeneratedDir)*.g.cs" />
+        </ItemGroup>
+    </Target>
+
+</Project>

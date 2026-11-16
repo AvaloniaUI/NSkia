@@ -137,6 +137,9 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             ps.Add(Marshal.Param(t, p.Name, i, DefaultOf(p), null));
         }
         ApplySpanPairs(m, fn, ps, types);
+        if (m.Kind == MemberKind.Constructor && owner!.Fields.Any(f => f.Type is TTemplate { Kind: "span" })
+            && types.Any(t => t is TTemplate { Kind: "span" } or TPtr))
+            throw new UnsupportedException("constructor keeps spans or pointers to caller memory");
 
         ReturnPlan ret;
         if (m.Kind == MemberKind.Constructor)
@@ -375,7 +378,11 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         if (config.Rename.TryMatch(m.CppQualified, m.Signature, out var renamed)) return renamed;
         if (m.Kind == MemberKind.Constructor) return m.Owner.CsName;
         var raw = m.Fn?.Name ?? m.Field!.Name;
-        if (m.Kind is MemberKind.Field) return Naming.Field(raw);
+        if (m.Kind is MemberKind.Field)
+        {
+            var fieldName = Naming.Field(raw);
+            return fieldName == m.Owner.CsName || m.Owner.Nested.Any(n => n.CsName == fieldName) ? fieldName + "Value" : fieldName;
+        }
         if (m.Kind is MemberKind.Constant or MemberKind.StaticField)
             return raw.Length > 1 && raw[0] == 'k' && char.IsUpper(raw[1]) ? Naming.Pascal(raw.Substring(1)) : Naming.Pascal(raw);
         return Naming.Pascal(raw);
@@ -614,7 +621,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         else
         {
             elem = utf8 ? "byte" : "char";
-            copy = utf8 ? $"{Marshal.Rt}.NativeString.CopyUtf8To(__r, destination)" : $"{Marshal.Rt}.NativeString.CopyTo(__r, destination)";
+            copy = utf8 ? $"{Marshal.Rt}.NativeString.CopyUtf8To(__r, utf8Destination)" : $"{Marshal.Rt}.NativeString.CopyTo(__r, destination)";
         }
         var r = new ReturnPlan { PubType = "int", CsCall = c => $"var __r = {c};", CsReturn = copy };
         var cs = Emit(m, name, thunk, included, omitted, r, useDefaults: false, cstringRaw: false);
@@ -712,11 +719,12 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
                     break;
                 case TPrim p:
                     cs.ReturnType = p.CsRaw;
-                    literal = $"unchecked(({p.CsRaw}){Convert.ToInt64(v)})";
+                    literal = $"unchecked(({p.CsRaw})({Convert.ToInt64(v)}))";
+                    if (p.CsRaw is "nint" or "nuint") cs.Kind = CsMethodKind.StaticGetter;
                     break;
                 case TEnum e:
                     cs.ReturnType = e.Enum.CsFullName;
-                    literal = $"({e.Enum.CsFullName}){Convert.ToInt64(v)}";
+                    literal = $"({e.Enum.CsFullName})({Convert.ToInt64(v)})";
                     break;
                 default:
                     throw new UnsupportedException("constant without a literal value");
@@ -797,6 +805,8 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
     void ResolveCollisions(TypeModel owner)
     {
         var nestedNames = owner.Nested.Select(n => n.CsName).ToHashSet();
+        if (owner is ClassModel { Kind: ClassKind.Blittable } bc)
+            foreach (var f in bc.Fields.Where(f => f.IsPublic)) nestedNames.Add(f.CsName);
         var seen = new Dictionary<string, CsMethod>();
         foreach (var m in MembersOf(owner).Where(m => m.State == DeclState.Bound))
         {
@@ -840,11 +850,14 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
     {
         var members = cls.Members.Where(m => m.State == DeclState.Bound && m.Kind == MemberKind.Method).ToList();
         var methods = members.SelectMany(m => m.CsMethods).Where(c => c.Kind == CsMethodKind.Method && !c.IsStatic).ToList();
+        var staticNames = cls.Members.Where(m => m.State == DeclState.Bound).SelectMany(m => m.CsMethods).Where(c => c.IsStatic || c.Kind is CsMethodKind.Const or CsMethodKind.StaticGetter).Select(c => c.Name).ToHashSet();
         var nestedNames = cls.Nested.Select(n => n.CsName).ToHashSet();
+        if (cls.Kind == ClassKind.Blittable)
+            foreach (var f in cls.Fields.Where(f => f.IsPublic)) nestedNames.Add(f.CsName);
         var usedNames = methods.Select(c => c.Name).Concat(cls.Members.SelectMany(m => m.CsMethods).Where(c => c.PropertyName != null).Select(c => c.PropertyName!)).ToHashSet();
 
         bool IsGetterShape(CsMethod c) => c.IsPrimary && c.Params.Count == 0 && c.ReturnType != "void" && c.Ret is { IsCheapForProperty: true }
-                                          && c.Member.IsConstMethod && !c.Member.Fn!.IsPureVirtual | true;
+                                          && (c.Member.IsConstMethod || config.ForceProperty.Contains(c.Member.CppQualified));
 
         foreach (var getter in methods.Where(IsGetterShape).ToList())
         {
@@ -861,7 +874,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             {
                 var stem = Naming.Pascal(cpp.Substring(2));
                 setterName = "Set" + stem;
-                prop = methods.Any(s => s.Name == setterName) ? stem : "Is" + stem;
+                prop = methods.Any(s => s.Name == setterName && s.Params.Count == 1 && s.Params[0].Type == "bool") ? stem : "Is" + stem;
             }
             else if (cpp.StartsWith("has", StringComparison.Ordinal) && cpp.Length > 3 && char.IsUpper(cpp[3]))
                 prop = "Has" + Naming.Pascal(cpp.Substring(3));
@@ -879,8 +892,9 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             if (getter.Ret!.BorrowedWrapper && !getter.Body.Any(l => l.Contains("this)", StringComparison.Ordinal))) continue;
 
             var setter = setterName == null ? null : methods.FirstOrDefault(s => s.Name == setterName && s.Params.Count == 1 && s.ReturnType == "void"
-                                                                                && s.Params[0].Type.TrimEnd('?') == getter.ReturnType.TrimEnd('?') && s.Params[0].Modifier is "" or "in");
-            var collides = nestedNames.Contains(prop) || prop == cls.CsName
+                                                                                && (s.Params[0].Type == getter.ReturnType || getter.Ret.Wrapper != null && s.Params[0].Type.TrimEnd('?') == getter.ReturnType.TrimEnd('?'))
+                                                                                && s.Params[0].Modifier is "" or "in");
+            var collides = nestedNames.Contains(prop) || prop == cls.CsName || staticNames.Contains(prop)
                            || methods.Any(o => o != getter && o != setter && o.Name == prop)
                            || cls.Members.SelectMany(m => m.CsMethods).Any(c => c.PropertyName == prop && c != getter && c != setter);
             if (collides) continue;
@@ -896,7 +910,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
                 setter.PropertyName = prop;
                 // The overload with extra (defaulted) parameters stays a method only if it was emitted separately.
                 setter.Member.PromotedTo = prop;
-                if (setter.Params[0].Modifier == "in") setter.Params[0] = setter.Params[0] with { Modifier = "" };
+
             }
             usedNames.Add(prop);
         }
@@ -915,8 +929,11 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             foreach (var cs in b.Members.SelectMany(m => m.CsMethods))
             {
                 if (cs.PropertyName != null) baseProps.Add(cs.PropertyName);
-                else baseKeys.Add(cs.Name);
-                baseKeys.Add(cs.Key);
+                else
+                {
+                    baseKeys.Add(cs.Name);
+                    baseKeys.Add(cs.Key);
+                }
             }
         foreach (var cs in cls.Members.SelectMany(m => m.CsMethods))
         {

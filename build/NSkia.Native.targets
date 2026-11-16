@@ -1,0 +1,16 @@
+<Project>
+    <PropertyGroup>
+        <NSkiaNativeRid Condition="'$(NSkiaNativeRid)' == '' and '$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</NSkiaNativeRid>
+        <NSkiaNativeRid Condition="'$(NSkiaNativeRid)' == '' and $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture) == 'Arm64'">linux-arm64</NSkiaNativeRid>
+        <NSkiaNativeRid Condition="'$(NSkiaNativeRid)' == ''">linux-x64</NSkiaNativeRid>
+        <NSkiaNativeLibrary>$(MSBuildThisFileDirectory)../native/out/$(NSkiaNativeRid)/libnskia.so</NSkiaNativeLibrary>
+    </PropertyGroup>
+
+    <ItemGroup Condition="Exists('$(NSkiaNativeLibrary)')">
+        <None Include="$(NSkiaNativeLibrary)" Link="libnskia.so" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    </ItemGroup>
+
+    <Target Name="NSkiaCheckNative" BeforeTargets="Build" Condition="!Exists('$(NSkiaNativeLibrary)')">
+        <Error Text="$(NSkiaNativeLibrary) is missing: run ./build.sh Native" />
+    </Target>
+</Project>

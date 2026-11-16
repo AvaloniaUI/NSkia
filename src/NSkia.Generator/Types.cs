@@ -147,7 +147,7 @@ sealed class TypeResolver(ModelRegistry registry)
             {
                 if (registry.FindClass(td.FullName) is { IsSpecialization: true } spec)
                     return (new TClass(spec), false);
-                var keep = KeptTypedefs.Contains(td.Name) ? td.Name : typedefName;
+                var keep = typedefName ?? (KeptTypedefs.Contains(td.Name) ? td.Name : null);
                 return Resolve(td.ElementType, keep);
             }
             case CppPrimitiveType p:

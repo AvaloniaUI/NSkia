@@ -360,7 +360,8 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
         var dtor = c.Destructors.FirstOrDefault();
         model.HasPublicDestructor = dtor == null || (IsPublic(dtor.Visibility) && (dtor.Flags & CppFunctionFlags.Deleted) == 0);
         model.HasPublicDefaultCtor = !model.IsAbstract && (c.Constructors.Count == 0
-            ? true
+            ? InstanceFields(c).All(f => f.Type is not CppReferenceType
+                                         && (f.Type is not CppQualifiedType { Qualifier: CppTypeQualifier.Const } || f.InitExpression != null || f.InitValue != null))
             : c.Constructors.Any(f => IsPublic(f.Visibility) && (f.Flags & CppFunctionFlags.Deleted) == 0 && f.Parameters.All(p => p.InitExpression != null)));
 
         if (IsRefCountedClass(c, out var nv))
@@ -417,12 +418,21 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
     }
 
     /// <summary>The static class that holds free functions and constants of a header (SkPathOps.h → SkPathOps).</summary>
-    StaticClassModel HeaderClass(string csNamespace, ModuleConfig module, string header)
+    TypeModel HeaderClass(string csNamespace, ModuleConfig module, string header)
     {
         var stem = Path.GetFileNameWithoutExtension(header);
         var key = $"hdr:{csNamespace}:{stem}";
         if (registry.StaticClasses.TryGetValue(key, out var existing)) return existing;
-        var name = config.StaticClassNames.TryMatch(Path.GetFileName(header), null, out var renamed) ? renamed : Naming.Pascal(stem);
+        var renamedByConfig = config.StaticClassNames.TryMatch(Path.GetFileName(header), null, out var renamed);
+        var name = renamedByConfig ? renamed : Naming.Pascal(stem);
+        if (!renamedByConfig)
+        {
+            // A header named after the type it defines (SkImage.h) puts its free functions on that type.
+            var sameName = registry.Classes.FirstOrDefault(c => c.Outer == null && c.CsNamespace == csNamespace && c.CsName == name);
+            if (sameName != null && sameName.Module == module && sameName.Kind != ClassKind.Mirror) return sameName;
+            if (sameName != null || registry.Enums.Any(e => e.Outer == null && e.CsNamespace == csNamespace && e.CsName == name))
+                name += "Functions";
+        }
         var model = new StaticClassModel { CppName = header, Module = module, Header = header, IsNamespace = false, CsName = name, CsNamespace = csNamespace };
         registry.StaticClasses[key] = model;
         return model;
@@ -494,6 +504,12 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
     {
         if (cls.IsSpecialization) return;
         var c = cls.Cpp;
+        if (c.Constructors.Count == 0 && cls.HasPublicDefaultCtor && cls.Kind is ClassKind.ValueClass or ClassKind.Owned or ClassKind.Blittable)
+        {
+            // The implicit default constructor is not in the AST; bind it like a declared one.
+            var implicitCtor = new CppFunction(c.Name) { IsConstructor = true, Visibility = CppVisibility.Public, Flags = CppFunctionFlags.Constructor };
+            AddMember(cls, MemberKind.Constructor, implicitCtor, null, c.FullName + "::" + c.Name, c.FullName);
+        }
         foreach (var f in c.Constructors)
         {
             if (!IsPublic(f.Visibility)) continue;
@@ -510,7 +526,11 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
             if (f.IsAnonymous || string.IsNullOrEmpty(f.Name)) continue;
             var (type, isConst) = new TypeResolver(registry).Resolve(f.Type);
             if (f.StorageQualifier != CppStorageQualifier.Static)
-                cls.Fields.Add(new FieldModel { Cpp = f, CsName = Naming.Field(f.Name), Type = type, IsConst = isConst });
+            {
+                var fieldName = Naming.Field(f.Name);
+                if (fieldName == cls.CsName || cls.Nested.Any(n => n.CsName == fieldName)) fieldName += "Value";
+                cls.Fields.Add(new FieldModel { Cpp = f, CsName = fieldName, Type = type, IsConst = isConst });
+            }
             if (!IsPublic(f.Visibility)) continue;
             var kind = f.StorageQualifier == CppStorageQualifier.Static ? MemberKind.StaticField : MemberKind.Field;
             if (kind == MemberKind.Field && cls.Kind == ClassKind.Blittable) continue;
@@ -537,7 +557,7 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
         registry.AllMembers.Add(m);
     }
 
-    StaticClassModel StaticOwner(CppElement parent, ModuleConfig module, string header)
+    TypeModel StaticOwner(CppElement parent, ModuleConfig module, string header)
     {
         if (parent is CppNamespace ns && MapNamespace(QualifiedNamespace(ns), module) == null)
             return NamespaceClass(ns, module, header);

@@ -1,0 +1,241 @@
+using System.Buffers;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace NSkia.Runtime;
+
+/// <summary>
+/// UTF-8 conversion of a string argument with a terminating NUL. Uses the caller's stack buffer up to
+/// <see cref="StackSize"/> bytes and <see cref="ArrayPool{T}.Shared"/> above that (spec section 7.6, rule 7).
+/// </summary>
+public ref struct Utf8Arg
+{
+    /// <summary>Size of the stack buffer the generated code passes in.</summary>
+    public const int StackSize = 512;
+
+    byte[]? _rented;
+    readonly Span<byte> _bytes;
+
+    /// <summary>Encodes <paramref name="value"/>. A null string gives an empty span.</summary>
+    public Utf8Arg(string? value, Span<byte> stackBuffer)
+    {
+        _rented = null;
+        if (value is null)
+        {
+            _bytes = default;
+            Length = 0;
+            return;
+        }
+        var max = Encoding.UTF8.GetMaxByteCount(value.Length) + 1;
+        Span<byte> buffer;
+        if (max <= stackBuffer.Length) buffer = stackBuffer;
+        else
+        {
+            var needed = Encoding.UTF8.GetByteCount(value) + 1;
+            if (needed <= stackBuffer.Length) buffer = stackBuffer;
+            else
+            {
+                _rented = ArrayPool<byte>.Shared.Rent(needed);
+                buffer = _rented;
+            }
+        }
+        var n = Encoding.UTF8.GetBytes(value, buffer);
+        buffer[n] = 0;
+        _bytes = buffer.Slice(0, n + 1);
+        Length = (nuint)n;
+    }
+
+    /// <summary>The UTF-8 bytes including the terminating NUL.</summary>
+    public readonly Span<byte> Bytes => _bytes;
+
+    /// <summary>The length in bytes without the NUL.</summary>
+    public nuint Length { get; }
+
+    /// <summary>Returns a pooled buffer.</summary>
+    public void Dispose()
+    {
+        if (_rented != null)
+        {
+            ArrayPool<byte>.Shared.Return(_rented);
+            _rented = null;
+        }
+    }
+}
+
+/// <summary>Native handles of a span of wrappers, on the stack when there are few of them.</summary>
+public ref struct HandleArray
+{
+    /// <summary>Largest count that the generated code puts on the stack.</summary>
+    public const int StackCount = 32;
+
+    nint[]? _rented;
+
+    /// <summary>Uses <paramref name="stack"/> when it is large enough, otherwise rents an array.</summary>
+    public HandleArray(Span<nint> stack, int count)
+    {
+        if (count <= stack.Length)
+        {
+            _rented = null;
+            Span = stack.Slice(0, count);
+        }
+        else
+        {
+            _rented = ArrayPool<nint>.Shared.Rent(count);
+            Span = _rented.AsSpan(0, count);
+        }
+    }
+
+    /// <summary>The handles.</summary>
+    public Span<nint> Span { get; }
+
+    /// <summary>Gets or sets one handle.</summary>
+    public nint this[int index]
+    {
+        readonly get => Span[index];
+        set => Span[index] = value;
+    }
+
+    /// <summary>Returns a rented array.</summary>
+    public void Dispose()
+    {
+        if (_rented != null)
+        {
+            ArrayPool<nint>.Shared.Return(_rented);
+            _rented = null;
+        }
+    }
+}
+
+[StructLayout(LayoutKind.Sequential)]
+struct NativeStringData
+{
+    public nint Data;
+    public nuint Length;
+    public int Utf16;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+struct NativeVectorData
+{
+    public nint Data;
+    public nuint Count;
+    public nuint ElementSize;
+}
+
+/// <summary>Reads strings returned by thunks (<c>nskia_string*</c>) and plain UTF-8 pointers.</summary>
+public static unsafe class NativeString
+{
+    /// <summary>Copies a returned <c>nskia_string</c> into a <see cref="string"/> and frees it.</summary>
+    public static string Take(nint s)
+    {
+        if (s == 0) return string.Empty;
+        try
+        {
+            var d = (NativeStringData*)s;
+            return d->Utf16 != 0
+                ? new string((char*)d->Data, 0, checked((int)d->Length))
+                : Encoding.UTF8.GetString((byte*)d->Data, checked((int)d->Length));
+        }
+        finally
+        {
+            Interop.Native.Runtime.string_free(s);
+        }
+    }
+
+    /// <summary>Copies as much of a returned string as fits into <paramref name="destination"/> (UTF-16), frees it, and returns the full length.</summary>
+    public static int CopyTo(nint s, Span<char> destination)
+    {
+        if (s == 0) return 0;
+        try
+        {
+            var d = (NativeStringData*)s;
+            if (d->Utf16 != 0)
+            {
+                var src = new ReadOnlySpan<char>((void*)d->Data, checked((int)d->Length));
+                src.Slice(0, Math.Min(src.Length, destination.Length)).CopyTo(destination);
+                return src.Length;
+            }
+            var bytes = new ReadOnlySpan<byte>((void*)d->Data, checked((int)d->Length));
+            var total = Encoding.UTF8.GetCharCount(bytes);
+            if (total <= destination.Length) Encoding.UTF8.GetChars(bytes, destination);
+            else
+            {
+                var decoder = Encoding.UTF8.GetDecoder();
+                decoder.Convert(bytes, destination, true, out _, out _, out _);
+            }
+            return total;
+        }
+        finally
+        {
+            Interop.Native.Runtime.string_free(s);
+        }
+    }
+
+    /// <summary>Copies as much of a returned string as fits into <paramref name="destination"/> (UTF-8), frees it, and returns the full length in bytes.</summary>
+    public static int CopyUtf8To(nint s, Span<byte> destination)
+    {
+        if (s == 0) return 0;
+        try
+        {
+            var d = (NativeStringData*)s;
+            if (d->Utf16 != 0)
+            {
+                var chars = new ReadOnlySpan<char>((void*)d->Data, checked((int)d->Length));
+                var total = Encoding.UTF8.GetByteCount(chars);
+                if (total <= destination.Length) Encoding.UTF8.GetBytes(chars, destination);
+                else Encoding.UTF8.GetEncoder().Convert(chars, destination, true, out _, out _, out _);
+                return total;
+            }
+            var src = new ReadOnlySpan<byte>((void*)d->Data, checked((int)d->Length));
+            src.Slice(0, Math.Min(src.Length, destination.Length)).CopyTo(destination);
+            return src.Length;
+        }
+        finally
+        {
+            Interop.Native.Runtime.string_free(s);
+        }
+    }
+
+    /// <summary>Decodes a NUL-terminated UTF-8 string owned by native code. Returns null for a null pointer.</summary>
+    public static string? FromUtf8(byte* p) => p == null ? null : Marshal.PtrToStringUTF8((nint)p);
+
+    /// <summary>Decodes a UTF-8 string of known length owned by native code.</summary>
+    public static string FromUtf8(byte* p, nuint length) => p == null ? string.Empty : Encoding.UTF8.GetString(p, checked((int)length));
+}
+
+/// <summary>Reads vectors returned by thunks (<c>nskia_vector*</c>).</summary>
+public static unsafe class NativeVector
+{
+    /// <summary>Copies a returned vector into a new array and frees it.</summary>
+    public static T[] Take<T>(nint v) where T : unmanaged
+    {
+        if (v == 0) return [];
+        try
+        {
+            var d = (NativeVectorData*)v;
+            var src = new ReadOnlySpan<T>((void*)d->Data, checked((int)d->Count));
+            return src.ToArray();
+        }
+        finally
+        {
+            Interop.Native.Runtime.vector_free(v);
+        }
+    }
+
+    /// <summary>Copies as much of a returned vector as fits into <paramref name="destination"/>, frees it, and returns the full count.</summary>
+    public static int CopyTo<T>(nint v, Span<T> destination) where T : unmanaged
+    {
+        if (v == 0) return 0;
+        try
+        {
+            var d = (NativeVectorData*)v;
+            var src = new ReadOnlySpan<T>((void*)d->Data, checked((int)d->Count));
+            src.Slice(0, Math.Min(src.Length, destination.Length)).CopyTo(destination);
+            return src.Length;
+        }
+        finally
+        {
+            Interop.Native.Runtime.vector_free(v);
+        }
+    }
+}

@@ -59,7 +59,8 @@ sealed class FieldModel
     public required TRef Type { get; init; }
     public required bool IsConst { get; init; }
     public bool IsPublic => Cpp.Visibility is CppVisibility.Public or CppVisibility.Default;
-    public long Offset => Cpp.Offset;
+    public long? OffsetOverride { get; set; }
+    public long Offset => OffsetOverride ?? Cpp.Offset;
 }
 
 sealed class ClassModel : TypeModel
