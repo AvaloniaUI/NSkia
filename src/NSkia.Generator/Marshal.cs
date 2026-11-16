@@ -130,6 +130,7 @@ static class Marshal
     /// <summary>C type of a blittable element in the thunk ABI.</summary>
     public static string CElem(TRef t) => t switch
     {
+        TPrim { Typedef: "long" or "unsigned long" } => throw new UnsupportedException("long has a platform-dependent width"),
         TPrim p => p.Typedef is "char16_t" or "char32_t" || p.NeedsCast ? p.Typedef! : p.IsSkColor ? "SkColor" : p.CAbi,
         TEnum e => e.Enum.CppName,
         TClass c => c.Class.CppName,

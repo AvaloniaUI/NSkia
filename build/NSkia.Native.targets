@@ -1,13 +1,20 @@
 <Project>
     <PropertyGroup>
         <NSkiaNativeRid Condition="'$(NSkiaNativeRid)' == '' and '$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</NSkiaNativeRid>
-        <NSkiaNativeRid Condition="'$(NSkiaNativeRid)' == '' and $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture) == 'Arm64'">linux-arm64</NSkiaNativeRid>
-        <NSkiaNativeRid Condition="'$(NSkiaNativeRid)' == ''">linux-x64</NSkiaNativeRid>
-        <NSkiaNativeLibrary>$(MSBuildThisFileDirectory)../native/out/$(NSkiaNativeRid)/libnskia.so</NSkiaNativeLibrary>
+        <_NSkiaHostOs Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</_NSkiaHostOs>
+        <_NSkiaHostOs Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</_NSkiaHostOs>
+        <_NSkiaHostOs Condition="'$(_NSkiaHostOs)' == ''">linux</_NSkiaHostOs>
+        <_NSkiaHostArch Condition="$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture) == 'Arm64'">arm64</_NSkiaHostArch>
+        <_NSkiaHostArch Condition="'$(_NSkiaHostArch)' == ''">x64</_NSkiaHostArch>
+        <NSkiaNativeRid Condition="'$(NSkiaNativeRid)' == ''">$(_NSkiaHostOs)-$(_NSkiaHostArch)</NSkiaNativeRid>
+        <NSkiaNativeFile Condition="$(NSkiaNativeRid.StartsWith('osx-'))">libnskia.dylib</NSkiaNativeFile>
+        <NSkiaNativeFile Condition="$(NSkiaNativeRid.StartsWith('win-'))">nskia.dll</NSkiaNativeFile>
+        <NSkiaNativeFile Condition="'$(NSkiaNativeFile)' == ''">libnskia.so</NSkiaNativeFile>
+        <NSkiaNativeLibrary>$(MSBuildThisFileDirectory)../native/out/$(NSkiaNativeRid)/$(NSkiaNativeFile)</NSkiaNativeLibrary>
     </PropertyGroup>
 
     <ItemGroup Condition="Exists('$(NSkiaNativeLibrary)')">
-        <None Include="$(NSkiaNativeLibrary)" Link="libnskia.so" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+        <None Include="$(NSkiaNativeLibrary)" Link="$(NSkiaNativeFile)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
     </ItemGroup>
 
     <Target Name="NSkiaCheckNative" BeforeTargets="Build" Condition="!Exists('$(NSkiaNativeLibrary)')">

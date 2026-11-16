@@ -39,7 +39,8 @@
         "Restore",
         "Test",
         "TestHeadless",
-        "VerifyDefines"
+        "VerifyDefines",
+        "WasmSmoke"
       ]
     },
     "Verbosity": {
@@ -129,13 +130,17 @@
           "type": "string",
           "description": "Extra gn args for BuildSkiaLocal, for example 'is_debug=false skia_use_lto=true'"
         },
+        "Ndk": {
+          "type": "string",
+          "description": "Android NDK for the android-* natives (default: ANDROID_NDK_HOME or ANDROID_NDK_ROOT)"
+        },
         "NoDocker": {
           "type": "boolean",
           "description": "Build with the host compiler instead of the gcc-11 Ubuntu 20.04 image"
         },
         "Rid": {
           "type": "string",
-          "description": "Runtime identifier of the natives: linux-x64 or linux-arm64 (default: host)"
+          "description": "Native target: linux-*, android-*, browser-wasm-emscripten-*, win-*, osx-*, ios, tvos or maccatalyst (default: host)"
         },
         "SkiaConfig": {
           "type": "string",

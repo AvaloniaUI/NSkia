@@ -4,16 +4,27 @@ NSkia gives .NET slim bindings to [Skia](https://skia.org). The bindings are gen
 `NSkia.Generator` reads the Skia C++ headers with CppAst.NET and writes two outputs from one model:
 
 - C++ `extern "C"` thunks, one per bound C++ function, compiled with the prebuilt static Skia
-  libraries into one shared library, `libnskia.so`.
+  libraries into one native library (`libnskia.so`, `nskia.dll`, `libnskia.dylib`, `libnskia.framework`,
+  or static libraries on WebAssembly).
 - C# that calls the thunks through `LibraryImport`, plus wrapper classes that keep Skia's type names
   (`SkCanvas`, `SkPaint`) and use PascalCase members (`DrawRect`).
 
-C# never calls a mangled C++ symbol. The same managed assembly serves linux-x64 and linux-arm64.
+C# never calls a mangled C++ symbol. The same managed assembly serves every platform.
 
 | Package | Content |
 |---|---|
-| `NSkia` | The managed bindings (`net10.0`, strong-named, trimmable, NativeAOT-compatible). |
-| `NSkia.NativeAssets.Linux` | `runtimes/linux-{x64,arm64}/native/libnskia.so`. Needs glibc 2.31 or newer and `libfontconfig.so.1`. |
+| `NSkia` | The managed bindings (`net10.0`, strong-named, trimmable, NativeAOT-compatible). Depends on `NSkia.Native`. |
+| `NSkia.Native` | Depends on every `NSkia.Native.<target>` package. |
+| `NSkia.Native.linux-x64`, `.linux-arm64` | `libnskia.so`. Needs glibc 2.31 or newer and `libfontconfig.so.1`. |
+| `NSkia.Native.win-x64`, `.win-arm64` | `nskia.dll`. |
+| `NSkia.Native.osx-x64`, `.osx-arm64` | `libnskia.dylib`. macOS 11 or newer. |
+| `NSkia.Native.android-arm64`, `.android-x64` | `libnskia.so`. API level 24 or newer. |
+| `NSkia.Native.ios`, `.tvos` | `libnskia.framework` for devices and simulators. iOS and tvOS 15 or newer. |
+| `NSkia.Native.maccatalyst` | `libnskia.framework` (zipped), arm64 and x64. Mac Catalyst 15 or newer. |
+| `NSkia.Native.browser-wasm` | Static libraries linked by the `wasm-tools` workload: Emscripten 3.1.56 for `net10.0`, 6.0.3 for `net11.0`. |
+
+Each native package has a README with the Skia commit and build, and `THIRD-PARTY-NOTICES.txt` with the
+licenses of Skia and its dependencies.
 
 The version is `<milestone>.<rev>.<patch>`. For example, `158.0.0` binds Skia milestone 158.
 `bindings/skia.lock.json` records the pinned Skia build: a release of
@@ -103,6 +114,23 @@ pathBuilder.DetachInto(path);
 Methods that allocate say so in their XML documentation and name the alternative.
 `tests/NSkia.Tests/AllocationTests.cs` checks the main paths.
 
+### Platforms
+
+Each platform's Skia archive has its own backends and font manager. Thunks for a missing feature are
+compiled out (`headerGuards` in `bindings/modules.jsonc`); calling one throws
+`EntryPointNotFoundException`.
+
+| Platform | GPU | `SkFontMgr.Default` |
+|---|---|---|
+| Linux | GL, Vulkan, Graphite (Vulkan) | fontconfig |
+| Windows | GL, Vulkan, Graphite (Vulkan) | DirectWrite |
+| macOS | GL | CoreText |
+| Android | GLES, Vulkan, Graphite (Vulkan) | Android system fonts |
+| iOS, tvOS, Mac Catalyst | none bound (Metal is not bound) | CoreText |
+| WebAssembly | WebGL 2 | none; create one with `SkFontMgr_New_Custom_Data` |
+
+WebAssembly apps must keep `WasmEnableExceptionHandling` at its default (`true`).
+
 ### GPU
 
 - Ganesh GL: `GrGLInterface.Create(getProc)` and then `GrDirectContexts.MakeGL(interface)`. You
@@ -117,7 +145,8 @@ Methods that allocate say so in their XML documentation and name the alternative
 
 ## Building
 
-You need the .NET 10 SDK, Docker, and the submodule `external/CppAst.NET`:
+You need the .NET 10 SDK, Docker, and the submodule `external/CppAst.NET`. The generator runs on Linux;
+other hosts build natives from its `native/generated` output.
 
 ```sh
 git clone --recursive <repo>
@@ -127,8 +156,20 @@ git clone --recursive <repo>
 dotnet build NSkia.slnx           # the first build also runs the generator
 ./build.sh Test                   # unit, raster golden, lifetime, allocation and layout tests
 ./test-headless.sh                # GPU goldens on Mesa llvmpipe and lavapipe
-./build.sh Pack                   # artifacts/packages/*.nupkg (needs both RIDs)
+./build.sh Pack                   # artifacts/packages/*.nupkg (needs every target in native/out)
+./build.sh WasmSmoke              # run a browser-wasm app from the packages under Node (.NET 11 SDK)
 ```
+
+`Native --rid <target>` builds the other targets on their host:
+
+| Target | Host | Needs |
+|---|---|---|
+| `android-arm64`, `android-x64` | Linux | NDK r27 or newer (`--ndk` or `ANDROID_NDK_HOME`), CMake, Ninja |
+| `browser-wasm-emscripten-3.1.56`, `-6.0.3` | Linux | CMake, Ninja; the Emscripten packs are downloaded |
+| `win-x64`, `win-arm64` | Windows | Visual Studio C++ tools, LLVM (`clang-cl`), CMake, Ninja |
+| `osx-x64`, `osx-arm64`, `ios`, `tvos`, `maccatalyst` | macOS | Xcode, CMake, Ninja |
+
+`WasmSmoke` needs the `wasm-tools` and `wasm-tools-net10` workloads of the .NET 11 SDK.
 
 The native build runs in an Ubuntu 20.04 image (`native/docker`) with gcc-11 and the libstdc++
 that the Skia archives use. Use `--no-docker` for a host build. Other targets:
@@ -152,10 +193,10 @@ The generator is controlled by these files:
 
 | File | Content |
 |---|---|
-| `bindings/modules.jsonc` | The header allowlist of each module and the namespace map. |
+| `bindings/modules.jsonc` | The header allowlist of each module, the namespace map, and the preprocessor condition of each header's thunks. |
 | `bindings/deny.jsonc` | Declarations that are not bound, and hand-written ones, each with a reason. |
 | `bindings/overrides.jsonc` | Renames, nullability, ownership, fast functions, mirror and interned types, property rules. |
-| `bindings/defines.*.rsp` | The preprocessor defines of the Skia build. |
+| `bindings/defines.*.rsp` | The preprocessor defines of the Linux Skia build (other targets use their archive's `defines.txt`). |
 | `bindings/coverage-baseline.json` | The accepted number of bound declarations per module. |
 
 The generator rejects unknown keys and entries that match nothing. It writes a coverage report to

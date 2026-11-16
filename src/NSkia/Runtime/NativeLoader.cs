@@ -30,6 +30,22 @@ namespace NSkia.Interop
             [LibraryImport(Library, EntryPoint = "nskia_vector_free")]
             [SuppressGCTransition]
             public static partial void vector_free(nint v);
+
+            /// <summary>The platform's font manager (nskia_platform.cpp), with one reference.</summary>
+            [LibraryImport(Library, EntryPoint = "nskia_SkFontMgr_platform")]
+            public static partial nint SkFontMgr_platform();
+
+            [LibraryImport(Library, EntryPoint = "nskia_binding_hash")]
+            internal static partial byte* binding_hash();
+
+            [LibraryImport(Library, EntryPoint = "nskia_check_layouts")]
+            internal static partial int check_layouts();
+
+            [LibraryImport(Library, EntryPoint = "nskia_layout_edge")]
+            internal static partial byte* layout_edge(int index);
+
+            [LibraryImport(Library, EntryPoint = "nskia_SkGraphics_Init")]
+            internal static partial void SkGraphics_Init();
         }
     }
 }
@@ -37,8 +53,8 @@ namespace NSkia.Interop
 namespace NSkia.Runtime
 {
     /// <summary>
-    /// Loads libnskia.so on the first native call, checks that it was built from the same generated
-    /// bindings as this assembly, and initializes Skia (SkGraphics::Init).
+    /// Loads the native library on the first native call, checks its binding hash and initializes Skia
+    /// (SkGraphics::Init). On WebAssembly and Android the checks run when this assembly loads.
     /// </summary>
     public static unsafe class NativeLoader
     {
@@ -49,6 +65,11 @@ namespace NSkia.Runtime
 #pragma warning restore CA2255
         internal static void Register()
         {
+            if (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi() || OperatingSystem.IsAndroid())
+            {
+                VerifyLinked();
+                return;
+            }
             NativeLibrary.SetDllImportResolver(typeof(NativeLoader).Assembly, Resolve);
         }
 
@@ -56,9 +77,12 @@ namespace NSkia.Runtime
         {
             if (name != Interop.Native.Library) return 0;
             if (s_handle != 0) return s_handle;
-            if (!NativeLibrary.TryLoad("libnskia.so", assembly, searchPath, out var handle) &&
-                !NativeLibrary.TryLoad(Interop.Native.Library, assembly, searchPath, out handle))
-                return 0;
+            nint handle;
+            var loaded = OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() || OperatingSystem.IsMacCatalyst()
+                ? NativeLibrary.TryLoad("@rpath/libnskia.framework/libnskia", out handle)
+                : NativeLibrary.TryLoad("libnskia.so", assembly, searchPath, out handle) ||
+                  NativeLibrary.TryLoad(Interop.Native.Library, assembly, searchPath, out handle);
+            if (!loaded) return 0;
             Verify(handle);
             s_handle = handle;
             return handle;
@@ -67,25 +91,35 @@ namespace NSkia.Runtime
         /// <summary>The binding hash compiled into the loaded native library.</summary>
         public static string? NativeBindingHash { get; private set; }
 
-        static void Verify(nint handle)
+        static void Verify(nint handle) => Verify(
+            (delegate* unmanaged<byte*>)NativeLibrary.GetExport(handle, "nskia_binding_hash"),
+            (delegate* unmanaged<int>)NativeLibrary.GetExport(handle, "nskia_check_layouts"),
+            (delegate* unmanaged<int, byte*>)NativeLibrary.GetExport(handle, "nskia_layout_edge"),
+            (delegate* unmanaged<void>)NativeLibrary.GetExport(handle, "nskia_SkGraphics_Init"));
+
+        static void VerifyLinked()
         {
-            var hashFn = (delegate* unmanaged<byte*>)NativeLibrary.GetExport(handle, "nskia_binding_hash");
-            var hash = Marshal.PtrToStringUTF8((nint)hashFn());
+            var hash = Marshal.PtrToStringUTF8((nint)Interop.Native.Runtime.binding_hash());
+            Check(hash, Interop.Native.Runtime.check_layouts(), i => Marshal.PtrToStringUTF8((nint)Interop.Native.Runtime.layout_edge(i)));
+            Interop.Native.Runtime.SkGraphics_Init();
+        }
+
+        static void Verify(delegate* unmanaged<byte*> hashFn, delegate* unmanaged<int> checkFn, delegate* unmanaged<int, byte*> edgeFn, delegate* unmanaged<void> initFn)
+        {
+            Check(Marshal.PtrToStringUTF8((nint)hashFn()), checkFn(), i => Marshal.PtrToStringUTF8((nint)edgeFn(i)));
+            // Selects Skia's code for the CPU (SSE4, AVX2, AVX-512 on x64); without it Skia runs its baseline code.
+            initFn();
+        }
+
+        static void Check(string? hash, int failed, Func<int, string?> edge)
+        {
             NativeBindingHash = hash;
             if (hash != Interop.Native.BindingHash)
                 throw new InvalidOperationException(
-                    $"libnskia.so was built from different bindings (native {hash}, managed {Interop.Native.BindingHash}). Rebuild it with ./build.sh Native.");
-            var check = (delegate* unmanaged<int>)NativeLibrary.GetExport(handle, "nskia_check_layouts");
-            var failed = check();
+                    $"The native NSkia library was built from different bindings (native {hash}, managed {Interop.Native.BindingHash}). Rebuild it with ./build.sh Native.");
             if (failed >= 0)
-            {
-                var edge = (delegate* unmanaged<int, byte*>)NativeLibrary.GetExport(handle, "nskia_layout_edge");
                 throw new InvalidOperationException(
-                    $"Base class {Marshal.PtrToStringUTF8((nint)edge(failed))} is not at offset 0. Add the edge to castEdges in bindings/overrides.jsonc.");
-            }
-            // Selects Skia's code for the CPU (SSE4, AVX2, AVX-512 on x64); without it Skia runs its baseline code.
-            var init = (delegate* unmanaged<void>)NativeLibrary.GetExport(handle, "nskia_SkGraphics_Init");
-            init();
+                    $"Base class {edge(failed)} is not at offset 0. Add the edge to castEdges in bindings/overrides.jsonc.");
         }
     }
 

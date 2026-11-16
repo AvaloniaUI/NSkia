@@ -15,6 +15,61 @@
       "name": "skia-m158-707e33875f-linux-arm64.tar.gz",
       "size": 47350943,
       "sha256": "53883d534a55415f2cef7a1fdb91170a674dc113a2bf4b941ac4aee8c3f49cca"
+    },
+    "win-x64": {
+      "name": "skia-m158-707e33875f-windows-x64.tar.gz",
+      "size": 209569966,
+      "sha256": "d3d4de4a987b62d36a5fae60cbfc577333848174b9f4bd4700466d73860c7e81"
+    },
+    "win-arm64": {
+      "name": "skia-m158-707e33875f-windows-arm64.tar.gz",
+      "size": 201749283,
+      "sha256": "1c2051654ccea9a3f547eed2a8112775cb2631ea0180ff8009f925cfb9e5d983"
+    },
+    "osx-x64": {
+      "name": "skia-m158-707e33875f-macos-x64.tar.gz",
+      "size": 41926325,
+      "sha256": "e289e02820835d2cef2a397252fef03fb5fbf36435847e0972cbf2a1f9a084a9"
+    },
+    "osx-arm64": {
+      "name": "skia-m158-707e33875f-macos-arm64.tar.gz",
+      "size": 39879980,
+      "sha256": "298194750561af124d14ad1d13c358689c59e7ec252d1968f5b370435f60f2c5"
+    },
+    "android-arm64": {
+      "name": "skia-m158-707e33875f-android-arm64.tar.gz",
+      "size": 45329420,
+      "sha256": "3a534ab424e493585c3446456db7a7b4a2226fb26075be170e3e06adddc3c9ff"
+    },
+    "android-x64": {
+      "name": "skia-m158-707e33875f-android-x64.tar.gz",
+      "size": 45171360,
+      "sha256": "80efc4ea6ab3e18c902ced5632375b17b5d259eabf697d87d2d2ac41ef09099e"
+    },
+    "ios": {
+      "name": "skia-m158-707e33875f-ios.tar.gz",
+      "size": 93512935,
+      "sha256": "f1a2e2494de4c277ee50171fc4c298ad5912ffb0959d8617c6e3070489dc6d8f"
+    },
+    "tvos": {
+      "name": "skia-m158-707e33875f-tvos.tar.gz",
+      "size": 93518242,
+      "sha256": "7b6150a57bb20f986fa5d3107d03d9f29f77ce4fe88e5ea8a4d17634e237be16"
+    },
+    "maccatalyst": {
+      "name": "skia-m158-707e33875f-maccatalyst.tar.gz",
+      "size": 66000278,
+      "sha256": "570162c27c59f0c61cac57f5d4494125167245517547b37194c960558d585221"
+    },
+    "browser-wasm-emscripten-3.1.56": {
+      "name": "skia-m158-707e33875f-wasm-emscripten-3.1.56.tar.gz",
+      "size": 28884839,
+      "sha256": "57fe46f7e75480389d347658e9d207edd107d5858f133984ef679101674241d6"
+    },
+    "browser-wasm-emscripten-6.0.3": {
+      "name": "skia-m158-707e33875f-wasm-emscripten-6.0.3.tar.gz",
+      "size": 28573568,
+      "sha256": "34d7508e1399f9a541a6cdbe51e5c4ba79bad5c48baeba4ff495fe5701dc10da"
     }
   }
 }

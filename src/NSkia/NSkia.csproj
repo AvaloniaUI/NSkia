@@ -21,7 +21,7 @@
     </PropertyGroup>
 
     <ItemGroup Condition="'$(NSkiaPack)' == 'true'">
-        <PackageReference Include="NSkia.NativeAssets.Linux" VersionOverride="$(Version)" />
+        <PackageReference Include="NSkia.Native" VersionOverride="[$(Version)]" />
     </ItemGroup>
 
     <PropertyGroup>

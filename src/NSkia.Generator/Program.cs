@@ -72,6 +72,7 @@ static partial class GeneratorProgram
                 Console.WriteLine($"{c.State,-12} class {c.CppName} kind={c.Kind} cs={c.CsQualified} {c.Reason}");
             return 0;
         }
+        foreach (var header in builder.Thunks.Select(t => t.Header).Distinct()) config.HeaderGuards.MatchAll(header);
         var unused = config.UnusedEntries().ToList();
         if (unused.Count > 0)
         {

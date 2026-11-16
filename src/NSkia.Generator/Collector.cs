@@ -544,7 +544,7 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
             return;
         }
         var c = cls.Cpp;
-        if (c.Constructors.Count == 0 && cls.HasPublicDefaultCtor && cls.Kind is ClassKind.ValueClass or ClassKind.Owned or ClassKind.Blittable)
+        if (c.Constructors.Count == 0 && cls.HasPublicDefaultCtor && cls.Kind is ClassKind.ValueClass or ClassKind.Owned or ClassKind.Blittable or ClassKind.RefCounted)
         {
             // The implicit default constructor is not in the AST; bind it like a declared one.
             var implicitCtor = new CppFunction(c.Name) { IsConstructor = true, Visibility = CppVisibility.Public, Flags = CppFunctionFlags.Constructor | CppFunctionFlags.Defaulted };

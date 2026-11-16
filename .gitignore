@@ -490,6 +490,7 @@ CLAUDE.md
 
 # NSkia
 external/skia/
+/external/emscripten/
 external/sysroot/
 src/NSkia/Generated/
 native/generated/

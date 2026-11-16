@@ -10,6 +10,21 @@
     "skottie": "NSkia.Skottie",
     "skresources": "NSkia.Resources"
   },
+  // Header pattern -> preprocessor condition for its thunks. Where it is false the thunks are missing and calls throw
+  // EntryPointNotFoundException.
+  "headerGuards": {
+    "include/gpu/ganesh/*": "defined(SK_GANESH)",
+    "include/gpu/ganesh/gl/*": "defined(SK_GL)",
+    "include/gpu/ganesh/vk/*": "defined(SK_VULKAN)",
+    "include/gpu/graphite/*": "defined(SK_GRAPHITE)",
+    "include/gpu/graphite/vk/*": "defined(SK_VULKAN)",
+    "include/gpu/vk/*": "defined(SK_VULKAN)",
+    "include/ports/SkFontMgr_fontconfig.h": "defined(SK_FONTMGR_FONTCONFIG_AVAILABLE)",
+    "include/ports/SkFontMgr_directory.h": "defined(SK_FONTMGR_FREETYPE_DIRECTORY_AVAILABLE)",
+    "include/ports/SkFontMgr_empty.h": "defined(SK_FONTMGR_FREETYPE_EMPTY_AVAILABLE)",
+    "include/ports/SkFontMgr_data.h": "defined(SK_FONTMGR_FREETYPE_EMBEDDED_AVAILABLE)",
+    "include/ports/SkFontScanner_FreeType.h": "defined(SK_TYPEFACE_FACTORY_FREETYPE)"
+  },
   "modules": {
     "core": {
       "namespace": "NSkia",
@@ -17,7 +32,7 @@
         "include/core/*.h", "include/effects/*.h", "include/pathops/*.h",
         "include/codec/*.h", "include/encode/*.h", "include/docs/SkPDFDocument.h", "include/docs/SkPDFJpegHelpers.h", "include/docs/SkMultiPictureDocument.h",
         "include/ports/SkFontMgr_fontconfig.h", "include/ports/SkFontScanner_FreeType.h",
-        "include/ports/SkFontMgr_directory.h", "include/ports/SkFontMgr_empty.h",
+        "include/ports/SkFontMgr_directory.h", "include/ports/SkFontMgr_empty.h", "include/ports/SkFontMgr_data.h",
         "include/utils/*.h", "modules/skcms/src/skcms_public.h"
       ]
     },

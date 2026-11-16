@@ -14,8 +14,8 @@ public partial class SkFontMgr
     static SkFontMgr? s_default;
 
     /// <summary>
-    /// The default font manager: fontconfig with the FreeType scanner, created on first use and cached
-    /// (<c>SkFontMgr_New_FontConfig(nullptr, SkFontScanner_Make_FreeType())</c>).
+    /// The platform's font manager, created on first use: fontconfig on Linux, Android's on Android, CoreText on
+    /// Apple platforms, DirectWrite on Windows. On WebAssembly it has no fonts.
     /// </summary>
     public static SkFontMgr Default
     {
@@ -23,7 +23,7 @@ public partial class SkFontMgr
         {
             var m = s_default;
             if (m != null) return m;
-            m = SkFontMgrFontconfig.FontMgrNewFontConfig(0, SkFontScannerFreeType.FontScannerMakeFreeType()) ?? throw new InvalidOperationException("SkFontMgr_New_FontConfig failed");
+            m = Intern(Interop.Native.Runtime.SkFontMgr_platform()) ?? throw new InvalidOperationException("The platform font manager could not be created");
             return Interlocked.CompareExchange(ref s_default, m, null) ?? m;
         }
     }

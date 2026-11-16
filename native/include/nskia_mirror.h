@@ -32,9 +32,9 @@ struct nskia_SkPixmap {
 
 }  // extern "C"
 
-static_assert(sizeof(nskia_SkColorInfo) == 16, "twin layout");
-static_assert(sizeof(nskia_SkImageInfo) == 24, "twin layout");
-static_assert(sizeof(nskia_SkPixmap) == 40, "twin layout");
+static_assert(sizeof(nskia_SkColorInfo) == (sizeof(void*) == 8 ? 16 : 12), "twin layout");
+static_assert(sizeof(nskia_SkImageInfo) == (sizeof(void*) == 8 ? 24 : 20), "twin layout");
+static_assert(sizeof(nskia_SkPixmap) == (sizeof(void*) == 8 ? 40 : 28), "twin layout");
 
 namespace nskia {
 

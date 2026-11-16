@@ -7,6 +7,7 @@
     "GrDirectContexts::MakeGL(const GrContextOptions&)": "uses the native GL interface; pass an interface",
     "GrDirectContexts::MakeGL()": "uses the native GL interface; pass an interface",
     "SkExecutor": "SkExecutor is out of scope for v1",
+    "SkRefCnt::SkRefCnt": "a bare SkRefCnt has no use",
     "SkPDF::MakeDocument(SkWStream*)": "aborts without JPEG callbacks; pass SkPDF.JPEG.MetadataWithCallbacks()",
     "SkColor4f::unpremul": "only valid for premultiplied colors (SkPMColor4f)",
     "SkColor4f::FromPMColor": "only instantiated for premultiplied colors (SkPMColor4f)",

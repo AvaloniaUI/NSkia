@@ -12,9 +12,9 @@ using static Nuke.Common.Tools.DotNet.DotNetTasks;
 /// <summary>
 /// NSkia build.
 ///   ./build.sh GenerateBindings            run NSkia.Generator (C++ thunks, C#, coverage report)
-///   ./build.sh Native [--rid linux-arm64]  build libnskia.so in the gcc-11 image, then NativeChecks
+///   ./build.sh Native [--rid <target>]     build the native library of a target, then check it
 ///   ./build.sh Test | TestHeadless         unit, raster and GPU tests
-///   ./build.sh Pack                        NSkia and NSkia.NativeAssets.Linux packages
+///   ./build.sh Pack                        NSkia, NSkia.Native and the NSkia.Native.<target> packages
 /// </summary>
 partial class Build : NukeBuild
 {
@@ -23,7 +23,7 @@ partial class Build : NukeBuild
     [Parameter("Configuration to build - Default is 'Debug' (local) or 'Release' (server)")]
     readonly Configuration Configuration = IsLocalBuild ? Configuration.Debug : Configuration.Release;
 
-    [Parameter("Runtime identifier of the natives: linux-x64 or linux-arm64 (default: host)")]
+    [Parameter("Native target: linux-*, android-*, browser-wasm-emscripten-*, win-*, osx-*, ios, tvos or maccatalyst (default: host)")]
     readonly string Rid;
 
     [Parameter("Skia configuration: Release (the pinned archive, default) or Debug (a BuildSkiaLocal build, with --skia-dir)")]
@@ -49,10 +49,12 @@ partial class Build : NukeBuild
 
     Target PrepareSysroot => _ => _
         .Description("Extract the gcc-11 / clang-18 header sysroot that the generator parses with")
+        .OnlyWhenStatic(() => OperatingSystem.IsLinux())
         .Executes(() => SkiaFetcher.EnsureSysroot(RootDirectory, "linux-x64", LogInfo));
 
     Target GenerateBindings => _ => _
-        .Description("Run NSkia.Generator: native/generated, src/NSkia/Generated, artifacts/coverage")
+        .Description("Run NSkia.Generator on Linux: native/generated, src/NSkia/Generated, artifacts/coverage")
+        .OnlyWhenStatic(() => OperatingSystem.IsLinux())
         .DependsOn(PrepareSysroot)
         .Executes(async () =>
         {

@@ -5,6 +5,8 @@
 #include "include/gpu/vk/VulkanBackendContext.h"
 #include "include/gpu/vk/VulkanMemoryAllocator.h"
 
+#if defined(SK_VULKAN)
+
 namespace skgpu {
 enum class ThreadSafe : bool { kNo = false, kYes = true };  // src/gpu/GpuTypesPriv.h
 namespace VulkanMemoryAllocators {
@@ -20,3 +22,5 @@ NSKIA_API skgpu::VulkanMemoryAllocator* nskia_manual_VulkanMemoryAllocators_Make
 }
 
 }  // extern "C"
+
+#endif  // defined(SK_VULKAN)

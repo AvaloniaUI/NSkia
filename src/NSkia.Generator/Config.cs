@@ -63,6 +63,19 @@ sealed class PatternSet<T>
 
     public bool Contains(string name, string? signature = null) => TryMatch(name, signature, out _);
 
+    /// <summary>The values of every pattern that matches <paramref name="name"/>, in config order.</summary>
+    public List<T> MatchAll(string name)
+    {
+        var values = new List<T>();
+        foreach (var (pattern, regex, v) in _entries)
+            if (regex.IsMatch(name))
+            {
+                _used.Add(pattern);
+                values.Add(v);
+            }
+        return values;
+    }
+
     public IEnumerable<string> Unused => _entries.Select(e => e.Pattern).Where(p => !_used.Contains(p));
 }
 
@@ -70,6 +83,9 @@ sealed class BindingConfig
 {
     public required List<ModuleConfig> Modules { get; init; }
     public required Dictionary<string, string> NamespaceMap { get; init; }
+
+    /// <summary>Header pattern → preprocessor condition that thunks from matching headers are compiled under.</summary>
+    public required PatternSet<string> HeaderGuards { get; init; }
 
     public required PatternSet<string> Deny { get; init; }
     public required PatternSet<string> Manual { get; init; }
@@ -108,7 +124,7 @@ sealed class BindingConfig
         using var overridesDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(bindingsDir, "overrides.jsonc")), JsonOptions);
 
         var root = modulesDoc.RootElement;
-        CheckKeys(root, "modules.jsonc", "namespaceMap", "modules");
+        CheckKeys(root, "modules.jsonc", "namespaceMap", "modules", "headerGuards");
         var modules = new List<ModuleConfig>();
         foreach (var m in root.GetProperty("modules").EnumerateObject())
         {
@@ -133,6 +149,7 @@ sealed class BindingConfig
         {
             Modules = modules,
             NamespaceMap = root.TryGetProperty("namespaceMap", out var gnm) ? StringMap(gnm) : new(),
+            HeaderGuards = MapSet(root, "headerGuards", "modules.jsonc"),
             Deny = MapSet(deny, "deny", "deny.jsonc"),
             Manual = MapSet(deny, "manual", "deny.jsonc"),
             Rename = MapSet(o, "rename", "overrides.jsonc"),
@@ -165,7 +182,7 @@ sealed class BindingConfig
     {
         IEnumerable<(string, IEnumerable<string>)> sets =
         [
-            ("deny", Deny.Unused), ("manual", Manual.Unused), ("rename", Rename.Unused), ("nullable", Nullable.Unused),
+            ("headerGuards", HeaderGuards.Unused), ("deny", Deny.Unused), ("manual", Manual.Unused), ("rename", Rename.Unused), ("nullable", Nullable.Unused),
             ("nonNull", NonNull.Unused), ("ownership", Ownership.Unused), ("fastFunctions", FastFunctions.Unused),
             ("cpuOnlyTypes", CpuOnlyTypes.Unused), ("spanPairs", SpanPairs.Unused), ("mirrorStructs", MirrorStructs.Unused),
             ("internedTypes", InternedTypes.Unused), ("forceMethod", ForceMethod.Unused), ("forceProperty", ForceProperty.Unused),

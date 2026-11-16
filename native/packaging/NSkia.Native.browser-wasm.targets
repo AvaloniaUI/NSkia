@@ -1,0 +1,13 @@
+<Project>
+
+    <PropertyGroup Condition="'$(UsingMicrosoftNETSdkWebAssembly)' == 'true' or '$(UsingMicrosoftNETSdkBlazorWebAssembly)' == 'true'">
+        <WasmBuildNative Condition="'$(WasmBuildNative)' == ''">true</WasmBuildNative>
+        <EmccExtraLDFlags>$(EmccExtraLDFlags) -sMAX_WEBGL_VERSION=2</EmccExtraLDFlags>
+    </PropertyGroup>
+
+    <ItemGroup Condition="('$(UsingMicrosoftNETSdkWebAssembly)' == 'true' or '$(UsingMicrosoftNETSdkBlazorWebAssembly)' == 'true') and '$(TargetFrameworkVersion)' != ''">
+        <NativeFileReference Include="$(MSBuildThisFileDirectory)emscripten-3.1.56/*.a" Condition="$([MSBuild]::VersionEquals($(TargetFrameworkVersion), '10.0'))" />
+        <NativeFileReference Include="$(MSBuildThisFileDirectory)emscripten-6.0.3/*.a" Condition="$([MSBuild]::VersionGreaterThanOrEquals($(TargetFrameworkVersion), '11.0'))" />
+    </ItemGroup>
+
+</Project>

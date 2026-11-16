@@ -145,10 +145,125 @@ jobs:
       - run: ./build.sh AotSmoke
       - run: ./build.sh BenchmarkGate
 
-  pack:
-    name: Pack
-    needs: [test, aot-and-benchmarks]
+  native-android:
+    name: Native ${{ matrix.rid }}
+    needs: generate
     runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        rid: [android-arm64, android-x64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r27d
+          add-to-path: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: generated
+      - run: ./build.sh Native --rid ${{ matrix.rid }} --ndk "${{ steps.ndk.outputs.ndk-path }}" --skip GenerateBindings
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.rid }}
+          path: native/out/${{ matrix.rid }}
+          if-no-files-found: error
+
+  native-wasm:
+    name: Native ${{ matrix.rid }}
+    needs: generate
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        rid: [browser-wasm-emscripten-3.1.56, browser-wasm-emscripten-6.0.3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: generated
+      - run: ./build.sh Native --rid ${{ matrix.rid }} --skip GenerateBindings
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.rid }}
+          path: native/out/${{ matrix.rid }}
+          if-no-files-found: error
+
+  native-windows:
+    name: Native ${{ matrix.rid }}
+    needs: generate
+    runs-on: windows-2022
+    strategy:
+      matrix:
+        rid: [win-x64, win-arm64]
+    steps:
+      - name: Enable long paths
+        run: git config --system core.longpaths true
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install Ninja
+        run: choco install ninja -y --no-progress
+      - uses: actions/download-artifact@v4
+        with:
+          name: generated
+      - run: ./build.cmd Native --rid ${{ matrix.rid }} --skip GenerateBindings
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.rid }}
+          path: native/out/${{ matrix.rid }}
+          if-no-files-found: error
+
+  native-apple:
+    name: Native ${{ matrix.rid }}
+    needs: generate
+    runs-on: macos-15
+    strategy:
+      matrix:
+        rid: [osx-arm64, osx-x64, ios, tvos, maccatalyst]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install Ninja
+        run: brew install ninja
+      - uses: actions/download-artifact@v4
+        with:
+          name: generated
+      - run: ./build.sh Native --rid ${{ matrix.rid }} --skip GenerateBindings
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.rid }}
+          path: native/out/${{ matrix.rid }}
+          if-no-files-found: error
+
+  test-desktop:
+    name: Test ${{ matrix.rid }}
+    needs: [native-windows, native-apple]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            runner: windows-2022
+          - rid: osx-arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -161,14 +276,65 @@ jobs:
           name: generated
       - uses: actions/download-artifact@v4
         with:
-          name: native-linux-x64
-          path: native/out/linux-x64
+          name: native-${{ matrix.rid }}
+          path: native/out/${{ matrix.rid }}
+      - name: Tests (unit, raster goldens, lifetime, allocation, layout)
+        run: dotnet test tests/NSkia.Tests/NSkia.Tests.csproj -c Release -p:NSkiaSkipGenerate=true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-failures-${{ matrix.rid }}
+          path: tests/**/TestFailures
+
+  pack:
+    name: Pack
+    needs: [test, test-desktop, aot-and-benchmarks, native-android, native-wasm]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
       - uses: actions/download-artifact@v4
         with:
-          name: native-linux-arm64
-          path: native/out/linux-arm64
+          name: generated
+      - name: Download the natives into native/out/<target>
+        uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: native/out
+      - name: Strip the native- prefix from the target directories
+        run: for d in native/out/native-*; do mv "$d" "native/out/${d#native/out/native-}"; done
       - run: ./build.sh Pack
       - uses: actions/upload-artifact@v4
         with:
           name: packages
           path: artifacts/packages/*.nupkg
+
+  wasm-smoke:
+    name: WebAssembly smoke test (net10.0, net11.0)
+    needs: pack
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          dotnet-version: 11.0.x
+      - name: Install wasm-tools and wasm-tools-net10 for the .NET 11 SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/sdk11" && cd "$RUNNER_TEMP/sdk11"
+          echo '{ "sdk": { "version": "11.0.100", "rollForward": "latestFeature" } }' > global.json
+          dotnet workload install wasm-tools wasm-tools-net10
+      - uses: actions/download-artifact@v4
+        with:
+          name: generated
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: artifacts/packages
+      - run: ./build.sh WasmSmoke

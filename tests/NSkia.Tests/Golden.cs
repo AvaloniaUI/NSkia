@@ -2,16 +2,24 @@ namespace NSkia.Tests;
 
 /// <summary>
 /// Compares a rendered image with tests/goldens/&lt;name&gt;.png using a per-channel tolerance and a maximum
-/// fraction of differing pixels. UPDATE_GOLDENS=1 rewrites the golden. A mismatch writes the actual image next
-/// to the test output for review.
+/// fraction of differing pixels. Outside Linux, &lt;name&gt;.&lt;platform&gt;.png (osx, windows) is used when it exists,
+/// for text that the platform's font scaler draws differently. UPDATE_GOLDENS=1 rewrites the golden (outside Linux,
+/// the platform's). A mismatch writes the actual image next to the test output for review.
 /// </summary>
 public static class Golden
 {
     public static bool Update => Environment.GetEnvironmentVariable("UPDATE_GOLDENS") == "1";
 
+    static string? Platform => OperatingSystem.IsMacOS() ? "osx" : OperatingSystem.IsWindows() ? "windows" : null;
+
     public static void AssertMatches(string name, SkImage actual, int channelTolerance = 2, double maxDifferentFraction = 0.002)
     {
         var path = Path.Combine(TestAssets.GoldensDir, name + ".png");
+        if (Platform != null)
+        {
+            var platformPath = Path.Combine(TestAssets.GoldensDir, $"{name}.{Platform}.png");
+            if (Update || File.Exists(platformPath)) path = platformPath;
+        }
         if (Update || !File.Exists(path))
         {
             if (!Update && Environment.GetEnvironmentVariable("CI") == "true")

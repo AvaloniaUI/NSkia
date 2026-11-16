@@ -35,18 +35,23 @@ public static class SkiaFetcher
             r.GetProperty("milestone").GetInt32(), r.GetProperty("version").GetString()!, assets);
     }
 
-    public static string HostRid() => System.Runtime.InteropServices.RuntimeInformation.OSArchitecture switch
+    /// <summary>The RID of the machine: linux-*, osx-* or win-*, x64 or arm64.</summary>
+    public static string HostRid()
     {
-        System.Runtime.InteropServices.Architecture.Arm64 => "linux-arm64",
-        _ => "linux-x64",
-    };
+        var os = OperatingSystem.IsMacOS() ? "osx" : OperatingSystem.IsWindows() ? "win" : "linux";
+        var arch = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64";
+        return $"{os}-{arch}";
+    }
 
     public static string SkiaDir(string root, LockFile lockFile, string rid) =>
         Path.Combine(root, "external", "skia", lockFile.Tag, rid);
 
-    /// <summary>The directory of the static libraries in an unpacked archive: out/Release-linux-&lt;arch&gt;.</summary>
-    public static string LibDir(string skiaDir, string rid) =>
-        Path.Combine(skiaDir, "out", "Release-" + rid);
+    /// <summary>The directory of the static libraries in an unpacked archive: its only out/ directory.</summary>
+    public static string LibDir(string skiaDir, string rid)
+    {
+        var outs = Directory.GetDirectories(Path.Combine(skiaDir, "out"));
+        return outs.Length == 1 ? outs[0] : throw new InvalidDataException($"Expected one directory in {skiaDir}/out for {rid}, found {outs.Length}");
+    }
 
     /// <summary>
     /// Downloads and unpacks the archive for <paramref name="rid"/> unless the unpacked tree came from the archive
@@ -161,10 +166,16 @@ public static class SkiaFetcher
         }
     }
 
-    public static void Run(string file, IEnumerable<string> args, Action<string> log)
+    public static void Run(string file, IEnumerable<string> args, Action<string> log) => Run(file, args, log, null, null);
+
+    /// <summary>Runs a tool with extra environment variables and a working directory.</summary>
+    public static void Run(string file, IEnumerable<string> args, Action<string> log, IReadOnlyDictionary<string, string>? env, string? workingDirectory)
     {
         var psi = new ProcessStartInfo(file);
         foreach (var a in args) psi.ArgumentList.Add(a);
+        if (env != null)
+            foreach (var (k, v) in env) psi.Environment[k] = v;
+        if (workingDirectory != null) psi.WorkingDirectory = workingDirectory;
         using var p = Process.Start(psi) ?? throw new InvalidOperationException($"Could not start {file}");
         p.WaitForExit();
         if (p.ExitCode != 0) throw new InvalidOperationException($"{file} exited with code {p.ExitCode}");

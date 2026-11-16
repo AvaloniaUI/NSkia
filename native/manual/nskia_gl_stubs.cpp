@@ -1,7 +1,8 @@
-// The GL backend falls back to GrGLMakeNativeInterface() when it gets no interface. That fallback is the
-// GLX loader, which needs libGL and libX11. NSkia always builds the interface from a caller-supplied
-// GetProc (GrGLInterface.Create), so this definition replaces the GLX one and keeps libnskia.so free of
-// libGL, libEGL and libX11.
+// On Linux, replaces Skia's GLX fallback for GrGLMakeNativeInterface() so libnskia.so does not need libGL or libX11.
+// NSkia builds the interface from a caller-supplied GetProc (GrGLInterface.Create).
+#if defined(SK_GL) && defined(__linux__) && !defined(__ANDROID__)
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
 
 sk_sp<const GrGLInterface> GrGLMakeNativeInterface() { return nullptr; }
+
+#endif

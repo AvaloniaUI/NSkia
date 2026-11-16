@@ -42,7 +42,9 @@ sealed record TPrim(CppPrimitiveKind Kind, string? Typedef, bool NeedsCast = fal
     public string CAbi => Kind switch
     {
         CppPrimitiveKind.Bool => "uint8_t",
-        _ when Typedef is "size_t" or "int8_t" or "uint8_t" or "int16_t" or "uint16_t" or "int32_t" or "uint32_t" or "int64_t" or "uint64_t" => Typedef,
+        _ when Typedef is "long" => "int64_t",
+        _ when Typedef is "unsigned long" => "uint64_t",
+        _ when Typedef is "size_t" or "ptrdiff_t" or "intptr_t" or "uintptr_t" or "int8_t" or "uint8_t" or "int16_t" or "uint16_t" or "int32_t" or "uint32_t" or "int64_t" or "uint64_t" => Typedef,
         CppPrimitiveKind.Char => "char",
         CppPrimitiveKind.SignedChar => "int8_t",
         CppPrimitiveKind.UnsignedChar => "uint8_t",
@@ -161,6 +163,9 @@ sealed class TypeResolver(ModelRegistry registry)
             case CppPrimitiveType p:
                 if (p.Kind == CppPrimitiveKind.Void) return (new TVoid(), false);
                 if (!TPrim.IsSupportedKind(p.Kind)) return (new TUnsupported(p.ToString(), $"primitive {p.Kind}"), false);
+                // long is 32 bits on Windows and wasm32: passed as int64_t and cast in the thunk.
+                if (typedefName == null && p.Kind is CppPrimitiveKind.Long or CppPrimitiveKind.UnsignedLong)
+                    return (new TPrim(p.Kind, p.Kind == CppPrimitiveKind.Long ? "long" : "unsigned long", NeedsCast: true), false);
                 return (new TPrim(p.Kind, typedefName), false);
             case CppEnum e:
             {
@@ -255,6 +260,9 @@ sealed class TypeResolver(ModelRegistry registry)
             if (a.ArgAsType != null)
             {
                 var (t, isConst) = Resolve(a.ArgAsType, null);
+                // Specialization arguments are canonical: std::vector<size_t> arrives as std::vector<unsigned long>.
+                if (Canonical(a.ArgAsType) is CppPrimitiveType { Kind: CppPrimitiveKind.UnsignedLong or CppPrimitiveKind.Long } lp)
+                    t = new TPrim(lp.Kind, lp.Kind == CppPrimitiveKind.UnsignedLong ? "size_t" : "ptrdiff_t");
                 args.Add(t);
                 consts.Add(isConst);
             }
@@ -277,6 +285,8 @@ sealed class TypeResolver(ModelRegistry registry)
             return new TUnsupported(full, $"template {kind} without arguments");
         return new TTemplate(kind, args, consts, Spell(kind, args, consts, full));
     }
+
+    static CppType Canonical(CppType t) => t is CppQualifiedType q ? Canonical(q.ElementType) : t;
 
     static string Spell(string kind, List<TRef> args, List<bool> consts, string full)
     {

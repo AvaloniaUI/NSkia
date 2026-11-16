@@ -5,7 +5,6 @@
   <Folder Name="/src/">
     <Project Path="src/NSkia.Generator/NSkia.Generator.csproj" />
     <Project Path="src/NSkia/NSkia.csproj" />
-    <Project Path="src/NSkia.NativeAssets.Linux/NSkia.NativeAssets.Linux.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/NSkia.Tests/NSkia.Tests.csproj" />

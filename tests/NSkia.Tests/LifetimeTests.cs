@@ -76,7 +76,7 @@ public class LifetimeTests
     {
         var bytes = File.ReadAllBytes(Path.Combine(TestAssets.FontsDir, "DejaVuSans.ttf"));
         var stream = SkMemoryStream.MakeCopy(bytes) ?? throw new InvalidOperationException();
-        using var typeface = TestAssets.TestFonts.MakeFromStream(stream);
+        using var typeface = SkFontMgr.Default.MakeFromStream(stream);
         Assert.NotNull(typeface);
         Assert.True(stream.IsDisposed);
         Assert.Throws<ObjectDisposedException>(() => stream.Handle);

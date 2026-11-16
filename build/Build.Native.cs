@@ -38,11 +38,16 @@ partial class Build
     AbsolutePath NativeOut(string rid) => RootDirectory / "native" / "out" / rid / "libnskia.so";
 
     Target Native => _ => _
-        .Description("Build libnskia.so for --rid from native/generated, then run NativeChecks")
+        .Description("Build the native library of --rid (default: the host) from native/generated, then check it")
         .DependsOn(GenerateBindings)
         .Executes(async () =>
         {
             var rid = HostOrRid;
+            if (!rid.StartsWith("linux-"))
+            {
+                await BuildNativeTarget(rid);
+                return;
+            }
             string skia;
             string libDir = null;
             if (SkiaDir != null)
@@ -90,8 +95,8 @@ partial class Build
         });
 
     Target NativeChecks => _ => _
-        .Description("Check NEEDED entries, the glibc baseline and the exported symbols of libnskia.so")
-        .Executes(() => CheckNative(HostOrRid));
+        .Description("Check the exports and dependencies of the native library of --rid (Linux: also the glibc baseline)")
+        .Executes(() => CheckNativeTarget(HostOrRid));
 
     void CheckNative(string rid)
     {
@@ -120,9 +125,12 @@ partial class Build
             rid, new FileInfo(lib).Length, exported.Count, string.Join(", ", needed), glibc);
     }
 
-    static List<string> Capture(string file, params string[] args)
+    static List<string> Capture(string file, params string[] args) => CaptureIn(null, file, args);
+
+    static List<string> CaptureIn(string workingDirectory, string file, params string[] args)
     {
         var psi = new ProcessStartInfo(file) { RedirectStandardOutput = true };
+        if (workingDirectory != null) psi.WorkingDirectory = workingDirectory;
         foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi);
         var lines = new List<string>();

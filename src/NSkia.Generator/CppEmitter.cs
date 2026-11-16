@@ -14,9 +14,14 @@ static class CppEmitter
         var includes = new StringBuilder();
         includes.AppendLine(Banner);
         includes.AppendLine("#pragma once");
+        var includeGuard = new GuardWriter(includes);
         foreach (var m in config.Modules)
             foreach (var h in moduleHeaders[m.Name])
+            {
+                includeGuard.Enter(Guard(config, h));
                 includes.AppendLine($"#include \"{h}\"");
+            }
+        includeGuard.Enter(null);
         files["nskia_includes.g.h"] = includes.ToString();
 
         foreach (var module in config.Modules)
@@ -31,23 +36,39 @@ static class CppEmitter
             sb.AppendLine("#pragma GCC diagnostic ignored \"-Wdeprecated-declarations\"");
             sb.AppendLine();
 
+            // C# uses nint/nuint for pointer-sized fields, so the expected layout depends on the pointer size.
+            sb.AppendLine("#define NSKIA_BY_POINTER_SIZE(p64, p32) (sizeof(void*) == 8 ? (p64) : (p32))");
+            sb.AppendLine();
+            var guard = new GuardWriter(sb);
             foreach (var cls in registry.Classes.Where(c => c.Module == module && c.IsBound && c.Kind == ClassKind.Blittable).OrderBy(c => c.CppName, StringComparer.Ordinal))
             {
-                sb.AppendLine($"static_assert(sizeof({cls.CppName}) == {cls.SizeOf} && alignof({cls.CppName}) == {cls.AlignOf}, \"layout of {cls.CppName} changed\");");
+                guard.Enter(Guard(config, cls.Header));
+                var l64 = Layout.Of(cls, 8, registry);
+                var l32 = Layout.Of(cls, 4, registry);
+                if (l64 == null || l32 == null || l64.Size != cls.SizeOf || l64.Align != cls.AlignOf)
+                    throw new InvalidOperationException($"Cannot derive the layout of blittable {cls.CppName} from its fields (size {cls.SizeOf}, align {cls.AlignOf}; computed {l64?.Size}, {l64?.Align}).");
+                sb.AppendLine($"static_assert(sizeof({cls.CppName}) == {ByPointer(l64.Size, l32.Size)} && alignof({cls.CppName}) == {ByPointer(l64.Align, l32.Align)}, \"layout of {cls.CppName} changed\");");
                 if (!cls.IsSpecialization)
                     foreach (var f in cls.Fields.Where(f => f.IsPublic))
-                        sb.AppendLine($"static_assert(offsetof({cls.CppName}, {f.Cpp.Name}) == {f.Offset}, \"offset of {cls.CppName}::{f.Cpp.Name} changed\");");
+                    {
+                        if (l64.Offsets[f] != f.Offset)
+                            throw new InvalidOperationException($"Computed offset {l64.Offsets[f]} of {cls.CppName}::{f.Cpp.Name} differs from the parser's {f.Offset}.");
+                        sb.AppendLine($"static_assert(offsetof({cls.CppName}, {f.Cpp.Name}) == {ByPointer(l64.Offsets[f], l32.Offsets[f])}, \"offset of {cls.CppName}::{f.Cpp.Name} changed\");");
+                    }
             }
+            guard.Enter(null);
             sb.AppendLine();
 
-            foreach (var t in builder.Thunks.Where(t => t.Module == module).OrderBy(t => t.Name, StringComparer.Ordinal))
+            foreach (var t in builder.Thunks.Where(t => t.Module == module).OrderBy(t => Guard(config, t.Header) ?? "", StringComparer.Ordinal).ThenBy(t => t.Name, StringComparer.Ordinal))
             {
+                guard.Enter(Guard(config, t.Header));
                 var ps = string.Join(", ", t.CParams.Select(p => $"{p.Type} {p.Name}"));
                 sb.AppendLine($"extern \"C\" NSKIA_API {t.CReturn} {t.Name}({ps}) noexcept {{");
                 foreach (var line in t.Body) sb.AppendLine("    " + line);
                 sb.AppendLine("}");
                 sb.AppendLine();
             }
+            guard.Enter(null);
             files[$"nskia_{module.Name}.g.cpp"] = sb.ToString();
         }
 
@@ -64,7 +85,11 @@ static class CppEmitter
         common.AppendLine("// Returns -1 when every base class used by a C# wrapper is at offset 0, otherwise the index of the first failing edge.");
         common.AppendLine("extern \"C\" NSKIA_API int32_t nskia_check_layouts() noexcept {");
         for (var i = 0; i < edges.Count; i++)
-            common.AppendLine($"    if (!nskia::base_at_zero<{edges[i].Derived.CppName}, {edges[i].Base.CppName}>()) return {i};");
+        {
+            var conditions = new[] { Guard(config, edges[i].Derived.Header), Guard(config, edges[i].Base.Header) }.Where(c => c != null).Distinct().ToList();
+            var check = $"    if (!nskia::base_at_zero<{edges[i].Derived.CppName}, {edges[i].Base.CppName}>()) return {i};";
+            common.AppendLine(conditions.Count == 0 ? check : $"#if {string.Join(" && ", conditions)}\n{check}\n#endif");
+        }
         common.AppendLine("    return -1;");
         common.AppendLine("}");
         common.AppendLine();
@@ -76,5 +101,27 @@ static class CppEmitter
         common.AppendLine("}");
         files["nskia_bindings.g.cpp"] = common.ToString();
         return files;
+    }
+    static string ByPointer(long p64, long p32) => p64 == p32 ? p64.ToString() : $"NSKIA_BY_POINTER_SIZE({p64}, {p32})";
+
+    /// <summary>The preprocessor condition for declarations from <paramref name="header"/>, or null when it needs none.</summary>
+    static string? Guard(BindingConfig config, string header)
+    {
+        var conditions = config.HeaderGuards.MatchAll(header);
+        return conditions.Count == 0 ? null : string.Join(" && ", conditions.Distinct().Select(c => c.Contains(' ') ? $"({c})" : c));
+    }
+
+    /// <summary>Writes #if/#endif around runs of declarations that share a condition.</summary>
+    sealed class GuardWriter(StringBuilder sb)
+    {
+        string? _open;
+
+        public void Enter(string? condition)
+        {
+            if (condition == _open) return;
+            if (_open != null) sb.AppendLine($"#endif  // {_open}").AppendLine();
+            if (condition != null) sb.AppendLine($"#if {condition}");
+            _open = condition;
+        }
     }
 }

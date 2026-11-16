@@ -21,7 +21,7 @@ struct nskia_LineMetrics {
     uint8_t hardBreak;
 };
 
-static_assert(sizeof(nskia_LineMetrics) == 104, "nskia_LineMetrics layout");
+static_assert(sizeof(nskia_LineMetrics) == (sizeof(void*) == 8 ? 104 : 80), "nskia_LineMetrics layout");
 
 // Copies up to capacity line metrics into out and returns the number of lines.
 NSKIA_API size_t nskia_manual_Paragraph_getLineMetrics(skia::textlayout::Paragraph* self, nskia_LineMetrics* out,

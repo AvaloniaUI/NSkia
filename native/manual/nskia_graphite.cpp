@@ -7,6 +7,8 @@
 #include "include/gpu/graphite/Context.h"
 #include "include/gpu/graphite/GraphiteTypes.h"
 
+#if defined(SK_GRAPHITE)
+
 namespace {
 
 struct ReadState {
@@ -49,3 +51,5 @@ NSKIA_API uint8_t nskia_manual_graphite_Context_readPixels(skgpu::graphite::Cont
 }
 
 }  // extern "C"
+
+#endif  // defined(SK_GRAPHITE)

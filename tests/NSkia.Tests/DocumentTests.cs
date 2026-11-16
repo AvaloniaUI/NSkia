@@ -107,6 +107,7 @@ public class OperatorTests
     [Fact]
     public void Vulkan_struct_pointers_are_nint()
     {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows()) Assert.Skip("This platform's Skia archive has no Vulkan");
         using var context = new Gpu.Vulkan.VulkanBackendContext();
         context.DeviceFeatures = 0x1234;
         Assert.Equal(0x1234, context.DeviceFeatures);

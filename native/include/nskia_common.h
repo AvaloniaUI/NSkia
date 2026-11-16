@@ -18,7 +18,11 @@
 #include "include/core/SkSpan.h"
 #include "include/core/SkString.h"
 
+#if defined(_WIN32)
+#define NSKIA_API __declspec(dllexport)
+#else
 #define NSKIA_API __attribute__((visibility("default")))
+#endif
 
 // Leak tests: a build with -DNSKIA_TRACK_LIVE counts owned objects handed to C# and deleted by C#.
 #ifdef NSKIA_TRACK_LIVE
@@ -111,6 +115,7 @@ public:
         for (size_t i = 0; i < count; ++i) fItems.push_back(sk_ref_sp(items[i]));
     }
     const sk_sp<T>* data() const noexcept { return fItems.data(); }
+    sk_sp<T>* data() noexcept { return fItems.data(); }
     size_t size() const noexcept { return fItems.size(); }
     std::vector<sk_sp<T>> vector() const { return fItems; }
 
