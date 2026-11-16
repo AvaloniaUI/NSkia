@@ -175,7 +175,7 @@ $B --filter '*ZeroAlloc*'         # the allocation gate of ./build.sh BenchmarkG
 ```
 
 To add a scenario, add a `Scenario` to `Scenarios.All` with the NSkia and the SkiaSharp code, and run
-`--verify`. Results are in `benchmarks/results`.
+`--verify`. BenchmarkDotNet writes its reports to `BenchmarkDotNet.Artifacts/results`.
 
 ## License
 
