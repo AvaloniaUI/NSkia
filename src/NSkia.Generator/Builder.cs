@@ -583,9 +583,9 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
 
         if (m.Kind is MemberKind.Constructor && !(m.Owner is ClassModel { IsRefCounted: true })) return;
         if (ret.OwningWrapper && !ret.IsValueCopy && ret.Wrapper != null)
-            EmitInto(m, name, thunk, included, omitted, ret);
+            EmitInto(m, name, thunk, included, omitted, ret, useDefaults);
         if (ret.IsValueCopy && ret.Wrapper is { IsCopyAssignable: true } && m.Fn != null)
-            EmitCopyInto(m, name, included, ret, arity);
+            EmitCopyInto(m, name, included, ret, arity, useDefaults);
         if (ret.PubType.EndsWith("[]", StringComparison.Ordinal) && ret.CRet == "nskia_vector*")
             EmitSpanDestination(m, name, thunk, included, omitted, ret, utf8: false, isVector: true);
         if (ret.CRet == "nskia_string*")
@@ -704,6 +704,8 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
 
         var call = $"global::NSkia.Interop.Native.{thunk.Module.NativeClass}.{thunk.RawName}({string.Join(", ", rawArgs)})";
         var body = new List<string>();
+        if (config.DrainReleaseQueue.Contains(m.CppQualified, m.Signature))
+            body.Add($"{Marshal.Rt}.ReleaseQueue.Drain();");
         body.AddRange(pre);
         body.AddRange(ret.CsPre.Where(l => !l.StartsWith("fixed", StringComparison.Ordinal)));
         var allFixed = fixeds.Concat(ret.CsPre.Where(l => l.StartsWith("fixed", StringComparison.Ordinal))).ToList();
@@ -738,7 +740,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         return cs;
     }
 
-    void EmitInto(MemberModel m, string name, ThunkModel thunk, List<ParamPlan> included, List<ParamPlan> omitted, ReturnPlan ret)
+    void EmitInto(MemberModel m, string name, ThunkModel thunk, List<ParamPlan> included, List<ParamPlan> omitted, ReturnPlan ret, bool useDefaults)
     {
         var intoRet = new ReturnPlan
         {
@@ -750,14 +752,14 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         intoRet.RawOutArgs.AddRange(ret.RawOutArgs);
         intoRet.RawOutParams.AddRange(ret.RawOutParams);
         intoRet.CsPre.AddRange(ret.CsPre);
-        var cs = Emit(m, name + "Into", thunk, included, omitted, intoRet, useDefaults: false, cstringRaw: false);
+        var cs = Emit(m, name + "Into", thunk, included, omitted, intoRet, useDefaults, cstringRaw: false);
         cs.Params.Insert(0, ("", ret.Wrapper!.CsFullName, "destination", null));
         cs.ReturnType = "bool";
         cs.Body.Insert(0, "global::System.ArgumentNullException.ThrowIfNull(destination);");
         cs.IsPrimary = false;
     }
 
-    void EmitCopyInto(MemberModel m, string name, List<ParamPlan> included, ReturnPlan ret, int arity)
+    void EmitCopyInto(MemberModel m, string name, List<ParamPlan> included, ReturnPlan ret, int arity, bool useDefaults)
     {
         var cls = ret.Wrapper!;
         var intoRet = new ReturnPlan
@@ -771,7 +773,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         var thunk = MakeThunk(m, included, intoRet, arity, overloadAware: true, suffix: "_into");
         thunk.CParams.Insert(thunk.CParams.Count > 0 && thunk.CParams[0].Name == "self" ? 1 : 0, ($"{cls.CppName}*", "__dst"));
         thunk.RawParams.Insert(thunk.RawParams.Count > 0 && thunk.RawParams[0].Name == "self" ? 1 : 0, ("nint", "__dst"));
-        var cs = Emit(m, name + "Into", thunk, included, [], intoRet, useDefaults: false, cstringRaw: false);
+        var cs = Emit(m, name + "Into", thunk, included, [], intoRet, useDefaults, cstringRaw: false);
         cs.Params.Insert(0, ("", cls.CsFullName, "destination", null));
         // Insert the destination handle after the self argument.
         for (var i = 0; i < cs.Body.Count; i++)
@@ -1023,7 +1025,9 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         if (owner is ClassModel { Kind: ClassKind.Blittable } bc)
             foreach (var f in bc.Fields.Where(f => f.IsPublic)) nestedNames.Add(f.CsName);
         var seen = new Dictionary<string, CsMethod>();
-        foreach (var m in MembersOf(owner).Where(m => m.State == DeclState.Bound))
+        // Overloads that differ only by in/ref collide in C#; keep the const (in) one.
+        foreach (var m in MembersOf(owner).Where(m => m.State == DeclState.Bound)
+                     .OrderBy(m => m.CsMethods.FirstOrDefault()?.Params.Count(p => p.Modifier is "ref" or "out") ?? 0).ToList())
         {
             foreach (var cs in m.CsMethods.ToList())
             {

@@ -51,6 +51,10 @@ public static unsafe class ReleaseQueue
     /// <summary>Switches finalizers of GPU-capable types to the queue. Called when a GPU context is created.</summary>
     public static void EnableQueuing() => s_queuing = true;
 
+    /// <summary>Returns to pass-through mode. A testing hook; a process that has a GPU context must not call it.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static void DisableQueuing() => s_queuing = false;
+
     internal static void Enqueue(nint handle, delegate*<nint, void> release)
     {
         var cells = s_cells;

@@ -85,6 +85,7 @@ sealed class BindingConfig
     public required PatternSet<string> StaticClassNames { get; init; }
     public required PatternSet<string> BindSpecializations { get; init; }
     public required PatternSet<bool> CastEdges { get; init; }
+    public required PatternSet<bool> DrainReleaseQueue { get; init; }
     public required HashSet<string> PropertyVerbDenylist { get; init; }
 
     static readonly JsonDocumentOptions JsonOptions = new()
@@ -119,7 +120,7 @@ sealed class BindingConfig
         var o = overridesDoc.RootElement;
         CheckKeys(o, "overrides.jsonc", "rename", "nullable", "nonNull", "ownership", "fastFunctions", "cpuOnlyTypes",
             "spanPairs", "mirrorStructs", "internedTypes", "forceMethod", "forceProperty", "flagsEnums",
-            "staticClassNames", "bindSpecializations", "castEdges", "propertyVerbDenylist");
+            "staticClassNames", "bindSpecializations", "castEdges", "propertyVerbDenylist", "drainReleaseQueue");
 
         return new BindingConfig
         {
@@ -142,6 +143,7 @@ sealed class BindingConfig
             StaticClassNames = MapSet(o, "staticClassNames", "overrides.jsonc"),
             BindSpecializations = MapSet(o, "bindSpecializations", "overrides.jsonc"),
             CastEdges = ListSet(o, "castEdges"),
+            DrainReleaseQueue = ListSet(o, "drainReleaseQueue"),
             PropertyVerbDenylist = o.TryGetProperty("propertyVerbDenylist", out var verbs)
                 ? verbs.EnumerateArray().Select(v => v.GetString()!).ToHashSet()
                 : new HashSet<string>(),
@@ -159,6 +161,7 @@ sealed class BindingConfig
             ("internedTypes", InternedTypes.Unused), ("forceMethod", ForceMethod.Unused), ("forceProperty", ForceProperty.Unused),
             ("flagsEnums", FlagsEnums.Unused), ("staticClassNames", StaticClassNames.Unused),
             ("bindSpecializations", BindSpecializations.Unused), ("castEdges", CastEdges.Unused),
+            ("drainReleaseQueue", DrainReleaseQueue.Unused),
         ];
         foreach (var (name, unused) in sets)
             foreach (var u in unused)
