@@ -158,18 +158,57 @@ partial class Build
         return args;
     }
 
+    /// <summary>The third-party checkouts that a Linux build with LinuxGnArgs needs (Dawn, ANGLE, SwiftShader, V8 and emsdk are not).</summary>
+    static readonly string[] LocalBuildDeps =
+    [
+        "buildtools", "brotli", "dng_sdk", "expat", "freetype", "harfbuzz", "highway", "icu", "libjpeg-turbo", "libpng",
+        "libwebp", "perfetto", "piex", "vulkanmemoryallocator", "vulkan-headers", "vulkan-utility-libraries", "wuffs", "zlib",
+    ];
+
     Target BuildSkiaLocal => _ => _
         .Description("Build a Skia checkout (--skia-dir) with the Linux arguments of the pinned release, plus --gn-args")
         .Requires(() => SkiaDir)
         .Executes(() =>
         {
             var rid = HostOrRid;
-            var outDir = $"out/Release-linux-{(rid == "linux-arm64" ? "arm64" : "x64")}";
-            var args = LinuxGnArgs(rid, SkiaConfig == "Debug", NoDocker ? "" : "");
+            var outDir = $"out/{SkiaConfig}-linux-{(rid == "linux-arm64" ? "arm64" : "x64")}";
+
+            // Sync only the dependencies this configuration uses.
+            var deps = File.ReadAllLines(SkiaDir / "DEPS");
+            var filtered = deps.Where(l =>
+            {
+                var m = Regex.Match(l, "^\\s*\"([^\"]+)\"\\s*:");
+                if (!m.Success || !(m.Groups[1].Value.StartsWith("third_party/externals/", StringComparison.Ordinal) || m.Groups[1].Value == "buildtools"))
+                    return true;
+                var name = m.Groups[1].Value.Replace("third_party/externals/", "");
+                return LocalBuildDeps.Contains(name);
+            });
+            var depsFile = SkiaDir / "DEPS.nskia";
+            File.WriteAllLines(depsFile, filtered);
+            var sync = new ProcessStartInfo("python3") { WorkingDirectory = SkiaDir };
+            sync.ArgumentList.Add(SkiaDir / "tools" / "git-sync-deps");
+            sync.Environment["GIT_SYNC_DEPS_PATH"] = depsFile;
+            sync.Environment["GIT_SYNC_DEPS_SKIP_EMSDK"] = "1";
+            using (var p = Process.Start(sync))
+            {
+                p.WaitForExit();
+                if (p.ExitCode != 0) throw new Exception("git-sync-deps failed");
+            }
+            if (!(SkiaDir / "bin" / "gn").FileExists())
+                SkiaFetcher.Run("python3", [SkiaDir / "bin" / "fetch-gn"], LogInfo);
+
+            var args = LinuxGnArgs(rid, SkiaConfig == "Debug");
+            if (NoDocker) args = args.Select(a => a.Replace("gcc-11", "gcc").Replace("g++-11", "g++")).ToList();
             if (!string.IsNullOrWhiteSpace(GnArgs)) args.Add(GnArgs);
-            SkiaFetcher.Run("python3", [SkiaDir / "tools" / "git-sync-deps"], LogInfo);
-            SkiaFetcher.Run(SkiaDir / "bin" / "gn", ["gen", SkiaDir / outDir, $"--root={SkiaDir}", "--args=" + string.Join(" ", args)], LogInfo);
-            SkiaFetcher.Run("ninja", ["-C", SkiaDir / outDir, "skia", "modules", "skia_ganesh_ext", "skia_graphite_ext"], LogInfo);
+            var script = $"bin/gn gen {outDir} --args='{string.Join(" ", args)}' && ninja -C {outDir} skia modules skia_ganesh_ext skia_graphite_ext";
+            if (NoDocker)
+                SkiaFetcher.Run("bash", ["-c", $"cd '{SkiaDir}' && {script}"], LogInfo);
+            else
+            {
+                SkiaFetcher.EnsureImage(RootDirectory, rid, LogInfo);
+                SkiaFetcher.Run("docker", ["run", "--rm", "--platform", SkiaFetcher.DockerPlatform(rid), "-u", $"{Id("-u")}:{Id("-g")}",
+                    "-v", $"{SkiaDir}:/skia", "-w", "/skia", SkiaFetcher.NativeImage(rid), "bash", "-c", script], LogInfo);
+            }
             Log.Information("Built {Dir}. Use ./build.sh Native --skia-dir {Skia}", SkiaDir / outDir, SkiaDir);
         });
 

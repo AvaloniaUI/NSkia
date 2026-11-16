@@ -56,7 +56,7 @@ partial class Build : NukeBuild
         .DependsOn(PrepareSysroot)
         .Executes(async () =>
         {
-            await SkiaFetcher.EnsureSkiaAsync(RootDirectory, "linux-x64", "Release", LogInfo);
+            if (SkiaDir == null) await SkiaFetcher.EnsureSkiaAsync(RootDirectory, "linux-x64", "Release", LogInfo);
             RunGenerator(UpdateBaseline);
         });
 
@@ -64,6 +64,11 @@ partial class Build : NukeBuild
     {
         var args = new List<string> { "run", "--project", RootDirectory / "src" / "NSkia.Generator" / "NSkia.Generator.csproj", "-c", "Release", "--", "--root", RootDirectory };
         if (updateBaseline) args.Add("--update-baseline");
+        if (SkiaDir != null)
+        {
+            args.Add("--skia-dir");
+            args.Add(SkiaDir);
+        }
         SkiaFetcher.Run("dotnet", args, LogInfo);
     }
 
