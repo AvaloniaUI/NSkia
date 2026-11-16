@@ -3,6 +3,7 @@ using NSkia.Gpu.Graphite;
 using NSkia.Tests;
 
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
+[assembly: AssemblyFixture(typeof(NSkia.Gpu.Tests.BackendsCleanup))]
 
 namespace NSkia.Gpu.Tests;
 
@@ -45,6 +46,32 @@ public static class Backends
 
     static Context? s_graphite;
 
+    /// <summary>Releases finalized wrappers while their contexts still exist, then destroys the contexts and devices.</summary>
+    public static void Shutdown()
+    {
+        Gc.Full();
+        if (s_graphite != null)
+        {
+            using (var sync = new SubmitInfo(SyncToCpu.Yes)) s_graphite.Submit(sync);
+            s_graphite.Dispose();
+            s_graphite = null;
+        }
+        if (s_vkGanesh != null)
+        {
+            s_vkGanesh.FlushAndSubmit(GrSyncCpu.Yes);
+            s_vkGanesh.Dispose();
+            s_vkGanesh = null;
+        }
+        if (s_vk.IsValueCreated) s_vk.Value.Vk?.Dispose();
+        if (s_gl.IsValueCreated && s_gl.Value.Gl is { } gl)
+        {
+            gl.MakeCurrent();
+            Gc.Full();
+            NSkia.Runtime.ReleaseQueue.Drain();
+            gl.Dispose();
+        }
+    }
+
     public static Context Graphite
     {
         get
@@ -54,6 +81,12 @@ public static class Backends
             return s_graphite = ContextFactory.MakeVulkan(Vulkan.BackendContext, options) ?? throw new InvalidOperationException("ContextFactory::MakeVulkan failed");
         }
     }
+}
+
+/// <summary>Destroys the shared backends after the last test, so no GPU resource outlives its context.</summary>
+public sealed class BackendsCleanup : IDisposable
+{
+    public void Dispose() => Backends.Shutdown();
 }
 
 /// <summary>GPU goldens: the raster scenes and goldens, with GPU tolerances.</summary>
