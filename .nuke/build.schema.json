@@ -1,0 +1,164 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "definitions": {
+    "Host": {
+      "type": "string",
+      "enum": [
+        "AppVeyor",
+        "AzurePipelines",
+        "Bamboo",
+        "Bitbucket",
+        "Bitrise",
+        "GitHubActions",
+        "GitLab",
+        "Jenkins",
+        "Rider",
+        "SpaceAutomation",
+        "TeamCity",
+        "Terminal",
+        "TravisCI",
+        "VisualStudio",
+        "VSCode"
+      ]
+    },
+    "ExecutableTarget": {
+      "type": "string",
+      "enum": [
+        "BuildSkiaLocal",
+        "BumpSkia",
+        "Clean",
+        "Compile",
+        "DownloadSkia",
+        "GenerateBindings",
+        "Native",
+        "NativeChecks",
+        "Pack",
+        "PrepareSysroot",
+        "Restore",
+        "Test",
+        "TestHeadless",
+        "VerifyDefines"
+      ]
+    },
+    "Verbosity": {
+      "type": "string",
+      "description": "",
+      "enum": [
+        "Verbose",
+        "Normal",
+        "Minimal",
+        "Quiet"
+      ]
+    },
+    "NukeBuild": {
+      "properties": {
+        "Continue": {
+          "type": "boolean",
+          "description": "Indicates to continue a previously failed build attempt"
+        },
+        "Help": {
+          "type": "boolean",
+          "description": "Shows the help text for this build assembly"
+        },
+        "Host": {
+          "description": "Host for execution. Default is 'automatic'",
+          "$ref": "#/definitions/Host"
+        },
+        "NoLogo": {
+          "type": "boolean",
+          "description": "Disables displaying the NUKE logo"
+        },
+        "Partition": {
+          "type": "string",
+          "description": "Partition to use on CI"
+        },
+        "Plan": {
+          "type": "boolean",
+          "description": "Shows the execution plan (HTML)"
+        },
+        "Profile": {
+          "type": "array",
+          "description": "Defines the profiles to load",
+          "items": {
+            "type": "string"
+          }
+        },
+        "Root": {
+          "type": "string",
+          "description": "Root directory during build execution"
+        },
+        "Skip": {
+          "type": "array",
+          "description": "List of targets to be skipped. Empty list skips all dependencies",
+          "items": {
+            "$ref": "#/definitions/ExecutableTarget"
+          }
+        },
+        "Target": {
+          "type": "array",
+          "description": "List of targets to be invoked. Default is '{default_target}'",
+          "items": {
+            "$ref": "#/definitions/ExecutableTarget"
+          }
+        },
+        "Verbosity": {
+          "description": "Logging verbosity during build execution. Default is 'Normal'",
+          "$ref": "#/definitions/Verbosity"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "properties": {
+        "AllowMissingNatives": {
+          "type": "boolean",
+          "description": "Pack even if a native library is missing (local experiments)"
+        },
+        "Configuration": {
+          "type": "string",
+          "description": "Configuration to build - Default is 'Debug' (local) or 'Release' (server)",
+          "enum": [
+            "Debug",
+            "Release"
+          ]
+        },
+        "GnArgs": {
+          "type": "string",
+          "description": "Extra gn args for BuildSkiaLocal, for example 'is_debug=false skia_use_lto=true'"
+        },
+        "NoDocker": {
+          "type": "boolean",
+          "description": "Build with the host compiler instead of the gcc-11 Ubuntu 20.04 image"
+        },
+        "Rid": {
+          "type": "string",
+          "description": "Runtime identifier of the natives: linux-x64 or linux-arm64 (default: host)"
+        },
+        "SkiaConfig": {
+          "type": "string",
+          "description": "Skia archive configuration: Release (default) or Debug (local only)"
+        },
+        "SkiaDir": {
+          "type": "string",
+          "description": "A self-built Skia tree to use instead of the pinned archive (local debugging only, never packed)"
+        },
+        "Tag": {
+          "type": "string",
+          "description": "Skia release tag for BumpSkia, for example m159-0123456789"
+        },
+        "TrackLive": {
+          "type": "boolean",
+          "description": "Build the natives with -DNSKIA_TRACK_LIVE (leak tests)"
+        },
+        "UpdateBaseline": {
+          "type": "boolean",
+          "description": "Accept a lower binding coverage and rewrite bindings/coverage-baseline.json"
+        }
+      }
+    },
+    {
+      "$ref": "#/definitions/NukeBuild"
+    }
+  ]
+}

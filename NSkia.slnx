@@ -5,6 +5,13 @@
   <Folder Name="/src/">
     <Project Path="src/NSkia.Generator/NSkia.Generator.csproj" />
     <Project Path="src/NSkia/NSkia.csproj" />
+    <Project Path="src/NSkia.NativeAssets.Linux/NSkia.NativeAssets.Linux.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NSkia.Tests/NSkia.Tests.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Raster/Raster.csproj" />
   </Folder>
   <Project Path="build/_build.csproj">
     <Build Solution="*|Any CPU" Project="false" />

@@ -17,7 +17,12 @@
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <NoWarn>$(NoWarn);CS1591</NoWarn>
+        <PackageReleaseNotes>Skia $(NSkiaTag)</PackageReleaseNotes>
     </PropertyGroup>
+
+    <ItemGroup Condition="'$(NSkiaPack)' == 'true'">
+        <PackageReference Include="NSkia.NativeAssets.Linux" VersionOverride="$(Version)" />
+    </ItemGroup>
 
     <PropertyGroup>
         <NSkiaRepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))</NSkiaRepoRoot>
