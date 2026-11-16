@@ -31,6 +31,25 @@ public static class Quick
         return 0;
     }
 
+    /// <summary>Runs one side of a scenario for <paramref name="seconds"/>, for a profiler (perf record -- ... --profile).</summary>
+    public static int Profile(string name, string library, double seconds)
+    {
+        var scenario = Scenarios.All.FirstOrDefault(s => s.Name == name) ?? throw new ArgumentException($"No scenario {name}");
+        using Workload w = library.ToLowerInvariant() switch
+        {
+            "nskia" => new NSkiaWorkload(),
+            "skiasharp" => new SkiaSharpWorkload(),
+            _ => throw new ArgumentException("The library is nskia or skiasharp"),
+        };
+        if (w is NSkiaWorkload n) scenario.NSkia(n);
+        else scenario.SkiaSharp((SkiaSharpWorkload)w);
+        var watch = Stopwatch.StartNew();
+        var count = 0;
+        while (watch.Elapsed.TotalSeconds < seconds) { w.Run(); count++; }
+        Console.WriteLine($"{name} {library}: {count} runs, {Format(watch.Elapsed.TotalNanoseconds / count)} each");
+        return 0;
+    }
+
     static double Time(Action run)
     {
         var watch = Stopwatch.StartNew();

@@ -70,7 +70,7 @@ public sealed class NSkiaWorkload : Workload
 
 public sealed class SkiaSharpWorkload : Workload
 {
-    public SKSurface Surface { get; } = SKSurface.Create(new SKImageInfo(Size, Size, SKColorType.Rgba8888, SKAlphaType.Premul, SKColorSpace.CreateSrgb()))
+    public SKSurface Surface { get; } = SKSurface.Create(new SKImageInfo(Size, Size, SKImageInfo.PlatformColorType, SKAlphaType.Premul, SKColorSpace.CreateSrgb()))
                                         ?? throw new InvalidOperationException("SkiaSharp raster surface");
 
     public SKCanvas Canvas => Surface.Canvas;
