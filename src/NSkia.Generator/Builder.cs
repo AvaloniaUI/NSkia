@@ -763,6 +763,8 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         var primary = Emit(m, name, thunk, included, omitted, ret, useDefaults, cstringRaw: false);
         if (included.Any(p => p.IsCString))
             Emit(m, name, thunk, included, omitted, ret, useDefaults: false, cstringRaw: true).IsPrimary = false;
+        if (included.Any(p => p.IsUtf8Pair))
+            Emit(m, name, thunk, included, omitted, ret, useDefaults: false, cstringRaw: false, utf8Spans: true).IsPrimary = false;
         if (m.Kind != MemberKind.Constructor && included.Any(p => p.ConveniencePubParams != null && p.Callback != null))
         {
             var conv = Emit(m, name, thunk, included, omitted, ret, useDefaults: false, cstringRaw: false, convenience: true);
@@ -827,7 +829,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         return args;
     }
 
-    CsMethod Emit(MemberModel m, string name, ThunkModel thunk, List<ParamPlan> included, List<ParamPlan> omitted, ReturnPlan ret, bool useDefaults, bool cstringRaw, bool convenience = false)
+    CsMethod Emit(MemberModel m, string name, ThunkModel thunk, List<ParamPlan> included, List<ParamPlan> omitted, ReturnPlan ret, bool useDefaults, bool cstringRaw, bool convenience = false, bool utf8Spans = false)
     {
         var cs = NewMethod(m, name, ret);
         var pre = new List<string>();
@@ -842,6 +844,21 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             {
                 cs.Params.Add(("", "byte*", p.Name, null));
                 rawArgs.Add(p.Name);
+                continue;
+            }
+            if (utf8Spans && p.IsUtf8Pair)
+            {
+                // UTF-8 bytes from the caller, without a terminating NUL.
+                cs.Params.Add(("", "global::System.ReadOnlySpan<byte>", p.Name, null));
+                fixeds.Add($"fixed (byte* __p{p.Index} = {p.Name})");
+                rawArgs.Add($"__p{p.Index}");
+                if (p.RawParams.Count > 1) rawArgs.Add($"(nuint){p.Name}.Length");
+                continue;
+            }
+            if (utf8Spans && p.Hidden && p.RawArgs.Count == 1 && p.RawArgs[0].Contains("__s", StringComparison.Ordinal))
+            {
+                var source = included.First(x => x.IsUtf8Pair && p.RawArgs[0].Contains($"__s{x.Index}.Length", StringComparison.Ordinal));
+                rawArgs.Add(p.RawArgs[0].Replace($"__s{source.Index}.Length", $"{source.Name}.Length"));
                 continue;
             }
             if (convenience && p.ConveniencePubParams != null)

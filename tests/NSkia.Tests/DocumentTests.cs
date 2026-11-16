@@ -112,3 +112,15 @@ public class OperatorTests
         Assert.Equal(0x1234, context.DeviceFeatures);
     }
 }
+
+/// <summary>UTF-8 overloads of (const char*, size_t) parameters.</summary>
+public class Utf8SpanTests
+{
+    [Fact]
+    public void Skottie_animation_from_utf8_bytes()
+    {
+        var json = File.ReadAllBytes(TestAssets.Fixture("square.json"));
+        using var animation = NSkia.Skottie.Animation.Make(json.AsSpan()) ?? throw new InvalidOperationException("skottie");
+        Assert.True(animation.Duration > 0);
+    }
+}

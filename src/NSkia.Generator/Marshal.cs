@@ -41,6 +41,9 @@ sealed class ParamPlan
     /// <summary>The parameter is a const char* that gets a string overload and a raw byte* overload.</summary>
     public bool IsCString { get; set; }
 
+    /// <summary>A (pointer, length) UTF-8 string that also gets a ReadOnlySpan&lt;byte&gt; overload.</summary>
+    public bool IsUtf8Pair { get; set; }
+
     /// <summary>A unique_ptr argument: the C# wrapper is consumed.</summary>
     public bool Consumes { get; set; }
 
@@ -623,6 +626,7 @@ static class Marshal
         plan.RawArgs.Add($"__p{plan.Index}");
         plan.RawArgs.Add($"__s{plan.Index}.Length");
         plan.IsCString = false;
+        plan.IsUtf8Pair = true;
     }
 
     /// <summary>(sk_sp&lt;T&gt;* items, size_t count): an array of references, passed from a span of wrappers.</summary>
