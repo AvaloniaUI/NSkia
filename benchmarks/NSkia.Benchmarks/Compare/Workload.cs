@@ -70,6 +70,9 @@ public sealed class NSkiaWorkload : Workload
 
 public sealed class SkiaSharpWorkload : Workload
 {
+    // SkiaSharp initializes Skia (CPU-specific code paths) only on request; NSkia does it when it loads.
+    static SkiaSharpWorkload() => SKGraphics.Init();
+
     public SKSurface Surface { get; } = SKSurface.Create(new SKImageInfo(Size, Size, SKImageInfo.PlatformColorType, SKAlphaType.Premul, SKColorSpace.CreateSrgb()))
                                         ?? throw new InvalidOperationException("SkiaSharp raster surface");
 
