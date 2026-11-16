@@ -56,7 +56,18 @@ More examples are in `samples/`:
 
 - `samples/Raster`: draws to a raster surface and writes a PNG. It has no windowing dependency.
 - `samples/Sdl`: an SDL3 window with `--backend gl|vulkan|graphite`.
-- `samples/Gallery`: paragraph layout, Skottie and SVG, in a window or with `--headless`.
+- `samples/Gallery*`: paragraph layout with mixed scripts, Skottie and SVG. `Gallery.Core` draws the pages, with
+  its assets and fonts embedded. Each head shows them on one platform:
+
+  | Head | Platforms | Run |
+  |---|---|---|
+  | `Gallery` | Linux, Windows, macOS (SDL3, GL) | `dotnet run --project samples/Gallery [-- --headless DIR]` |
+  | `Gallery.Android` | Android | `dotnet build samples/Gallery.Android -t:Run` |
+  | `Gallery.Apple` | iOS, tvOS, Mac Catalyst | `dotnet build samples/Gallery.Apple -f net10.0-ios -t:Run` (or `-tvos`, `-maccatalyst`) |
+  | `Gallery.Browser` | WebAssembly | `dotnet publish samples/Gallery.Browser`, then serve `bin/Release/net10.0/publish/wwwroot` |
+
+  The heads other than `Gallery` need their workload and are not in `NSkia.slnx`. They use the natives in
+  `native/out` (`build/NSkia.Native.targets`), so build the targets they run on first.
 - `samples/Examples`: the drawing examples of Skia's `docs/examples`, ported to C#. Browse them in a
   window, or write one PNG per example with `--headless DIR [REGEX]`. The test project runs every
   example (`FiddleTests`).

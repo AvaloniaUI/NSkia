@@ -264,7 +264,8 @@ partial class Build
                     [$"-DCMAKE_OSX_SYSROOT={sdk}", $"-DCMAKE_OSX_ARCHITECTURES={arch}", $"-DNSKIA_APPLE_TARGET={triple}"]);
                 binaries.Add(obj / "libnskia");
             }
-            var framework = slice.Framework == "maccatalyst" ? RootDirectory / "native" / "obj" / "maccatalyst-framework" / "libnskia.framework" : outDir / slice.Framework / "libnskia.framework";
+            // Mac Catalyst: the framework (for in-repo apps) and its zip (for the package) side by side.
+            var framework = slice.Framework == "maccatalyst" ? outDir / "libnskia.framework" : outDir / slice.Framework / "libnskia.framework";
             framework.CreateOrCleanDirectory();
             var binaryDir = slice.Framework == "maccatalyst" ? framework / "Versions" / "A" : framework;
             var resources = slice.Framework == "maccatalyst" ? binaryDir / "Resources" : framework;
@@ -405,7 +406,7 @@ partial class Build
         {
             var binaries = target.StartsWith("osx-") ? [outDir / "libnskia.dylib"] : AppleSlices(target).Where(s => s.Framework != "maccatalyst")
                 .Select(s => outDir / s.Framework / "libnskia.framework" / "libnskia").ToList();
-            if (target == "maccatalyst") binaries = [RootDirectory / "native" / "obj" / "maccatalyst-framework" / "libnskia.framework" / "Versions" / "A" / "libnskia"];
+            if (target == "maccatalyst") binaries = [outDir / "libnskia.framework" / "Versions" / "A" / "libnskia"];
             exported = binaries.SelectMany(b => Capture("nm", "-gUj", b)).Where(s => s.Length > 0 && !s.EndsWith(':')).Select(s => s.TrimStart('_')).Distinct().ToList();
             // otool prints a "<file> (architecture x):" header per slice of a universal binary.
             deps = binaries.SelectMany(b => Capture("otool", "-L", b)).Where(l => l.StartsWith('\t')).Select(l => l.Trim().Split(' ')[0]).Distinct().ToList();

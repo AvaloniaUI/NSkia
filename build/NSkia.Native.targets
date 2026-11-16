@@ -1,5 +1,15 @@
 <Project>
     <PropertyGroup>
+        <_NSkiaOut>$(MSBuildThisFileDirectory)../native/out/</_NSkiaOut>
+        <_NSkiaPlatform Condition="$(TargetFramework.Contains('-android'))">android</_NSkiaPlatform>
+        <_NSkiaPlatform Condition="$(TargetFramework.Contains('-ios'))">ios</_NSkiaPlatform>
+        <_NSkiaPlatform Condition="$(TargetFramework.Contains('-tvos'))">tvos</_NSkiaPlatform>
+        <_NSkiaPlatform Condition="$(TargetFramework.Contains('-maccatalyst'))">maccatalyst</_NSkiaPlatform>
+        <_NSkiaPlatform Condition="'$(_NSkiaPlatform)' == '' and '$(UsingMicrosoftNETSdkWebAssembly)' == 'true'">browser</_NSkiaPlatform>
+        <_NSkiaPlatform Condition="'$(_NSkiaPlatform)' == ''">desktop</_NSkiaPlatform>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(_NSkiaPlatform)' == 'desktop'">
         <NSkiaNativeRid Condition="'$(NSkiaNativeRid)' == '' and '$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</NSkiaNativeRid>
         <_NSkiaHostOs Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</_NSkiaHostOs>
         <_NSkiaHostOs Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</_NSkiaHostOs>
@@ -10,15 +20,51 @@
         <NSkiaNativeFile Condition="$(NSkiaNativeRid.StartsWith('osx-'))">libnskia.dylib</NSkiaNativeFile>
         <NSkiaNativeFile Condition="$(NSkiaNativeRid.StartsWith('win-'))">libnskia.dll</NSkiaNativeFile>
         <NSkiaNativeFile Condition="'$(NSkiaNativeFile)' == ''">libnskia.so</NSkiaNativeFile>
-        <NSkiaNativeLibrary>$(MSBuildThisFileDirectory)../native/out/$(NSkiaNativeRid)/$(NSkiaNativeFile)</NSkiaNativeLibrary>
+        <NSkiaNativeLibrary>$(_NSkiaOut)$(NSkiaNativeRid)/$(NSkiaNativeFile)</NSkiaNativeLibrary>
     </PropertyGroup>
 
-    <ItemGroup Condition="Exists('$(NSkiaNativeLibrary)')">
-        <None Include="$(NSkiaNativeLibrary)" Link="$(NSkiaNativeFile)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
-        <None Include="$(MSBuildThisFileDirectory)../native/out/$(NSkiaNativeRid)/icudtl.dat" Link="icudtl.dat" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Condition="$(NSkiaNativeRid.StartsWith('win-'))" />
+    <ItemGroup Condition="'$(_NSkiaPlatform)' == 'desktop'">
+        <NSkiaNativeAsset Include="$(NSkiaNativeLibrary)" />
+        <None Include="$(NSkiaNativeLibrary)" Link="$(NSkiaNativeFile)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Condition="Exists('$(NSkiaNativeLibrary)')" />
+        <None Include="$(_NSkiaOut)$(NSkiaNativeRid)/icudtl.dat" Link="icudtl.dat" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Condition="$(NSkiaNativeRid.StartsWith('win-'))" />
     </ItemGroup>
 
-    <Target Name="NSkiaCheckNative" BeforeTargets="Build" Condition="!Exists('$(NSkiaNativeLibrary)')">
-        <Error Text="$(NSkiaNativeLibrary) is missing: run ./build.sh Native" />
+    <ItemGroup Condition="'$(_NSkiaPlatform)' == 'android'">
+        <NSkiaNativeAsset Include="$(_NSkiaOut)android-arm64/libnskia.so" Abi="arm64-v8a" />
+        <NSkiaNativeAsset Include="$(_NSkiaOut)android-x64/libnskia.so" Abi="x86_64" />
+        <AndroidNativeLibrary Include="@(NSkiaNativeAsset)" />
+    </ItemGroup>
+
+    <PropertyGroup Condition="'$(_NSkiaPlatform)' == 'ios' or '$(_NSkiaPlatform)' == 'tvos'">
+        <_NSkiaSlice Condition="$(RuntimeIdentifier.Contains('simulator'))">$(_NSkiaPlatform)simulator</_NSkiaSlice>
+        <_NSkiaSlice Condition="'$(_NSkiaSlice)' == ''">$(_NSkiaPlatform)</_NSkiaSlice>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(_NSkiaPlatform)' == 'ios' or '$(_NSkiaPlatform)' == 'tvos'">
+        <NSkiaNativeAsset Include="$(_NSkiaOut)$(_NSkiaPlatform)/$(_NSkiaSlice)/libnskia.framework" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(_NSkiaPlatform)' == 'maccatalyst'">
+        <NSkiaNativeAsset Include="$(_NSkiaOut)maccatalyst/libnskia.framework" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(_NSkiaPlatform)' == 'ios' or '$(_NSkiaPlatform)' == 'tvos' or '$(_NSkiaPlatform)' == 'maccatalyst'">
+        <NativeReference Include="@(NSkiaNativeAsset)" Kind="Framework" />
+    </ItemGroup>
+
+    <PropertyGroup Condition="'$(_NSkiaPlatform)' == 'browser'">
+        <WasmBuildNative>true</WasmBuildNative>
+        <EmccExtraLDFlags>$(EmccExtraLDFlags) -sMAX_WEBGL_VERSION=2</EmccExtraLDFlags>
+        <_NSkiaWasmTarget Condition="$(TargetFramework.StartsWith('net10.'))">browser-wasm-emscripten-3.1.56</_NSkiaWasmTarget>
+        <_NSkiaWasmTarget Condition="'$(_NSkiaWasmTarget)' == ''">browser-wasm-emscripten-6.0.3</_NSkiaWasmTarget>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(_NSkiaPlatform)' == 'browser'">
+        <NSkiaNativeAsset Include="$(_NSkiaOut)$(_NSkiaWasmTarget)/nskia.a" />
+        <NativeFileReference Include="$(_NSkiaOut)$(_NSkiaWasmTarget)/*.a" />
+    </ItemGroup>
+
+    <Target Name="NSkiaCheckNative" BeforeTargets="Build">
+        <Error Condition="!Exists('%(NSkiaNativeAsset.Identity)')" Text="%(NSkiaNativeAsset.Identity) is missing: build it with ./build.sh Native --rid &lt;target&gt; on its host" />
     </Target>
 </Project>

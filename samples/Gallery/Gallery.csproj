@@ -13,8 +13,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="../../src/NSkia/NSkia.csproj" />
-        <None Include="Assets/**/*" CopyToOutputDirectory="PreserveNewest" />
+        <ProjectReference Include="../Gallery.Core/Gallery.Core.csproj" />
     </ItemGroup>
 
     <Import Project="../../build/NSkia.Native.targets" />

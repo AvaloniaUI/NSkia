@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+        <RootNamespace>NSkia.Gallery</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../src/NSkia/NSkia.csproj" />
+        <EmbeddedResource Include="Assets/*" LogicalName="%(Filename)%(Extension)" />
+    </ItemGroup>
+
+</Project>
