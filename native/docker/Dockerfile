@@ -1,4 +1,5 @@
-# Native build image: gcc-11 on Ubuntu 20.04 (glibc 2.31), the toolchain the Skia archives were built with.
+# Native build image on Ubuntu 20.04 (glibc 2.31): gcc-11 for libnskia.so; Clang 20 with the same libstdc++ for
+# BuildSkiaLocal, as the pinned Skia archives are built.
 FROM ubuntu:20.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
@@ -11,8 +12,9 @@ RUN apt-get update \
  && ln -s /opt/cmake-3.31.6-linux-$(uname -m)/bin/* /usr/local/bin/ \
  && curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | apt-key add - \
  && echo "deb http://apt.llvm.org/focal/ llvm-toolchain-focal-18 main" > /etc/apt/sources.list.d/llvm.list \
+ && echo "deb http://apt.llvm.org/focal/ llvm-toolchain-focal-20 main" >> /etc/apt/sources.list.d/llvm.list \
  && apt-get update \
- && apt-get install -y --no-install-recommends libclang-common-18-dev \
+ && apt-get install -y --no-install-recommends libclang-common-18-dev clang-20 \
  && rm -rf /var/lib/apt/lists/*
 RUN ln -sf /usr/bin/gcc-11 /usr/local/bin/gcc && ln -sf /usr/bin/g++-11 /usr/local/bin/g++ \
  && ln -sf /usr/bin/gcc-11 /usr/local/bin/cc && ln -sf /usr/bin/g++-11 /usr/local/bin/c++

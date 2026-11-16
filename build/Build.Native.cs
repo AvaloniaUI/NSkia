@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Nuke.Common;
 using Nuke.Common.IO;
 using NSkia.Tooling;
@@ -50,8 +51,10 @@ partial class Build
                 var outs = Directory.GetDirectories(SkiaDir / "out").Where(d => d.Contains($"linux-{(rid == "linux-arm64" ? "arm64" : "x64")}")).ToList();
                 libDir = outs.FirstOrDefault() ?? throw new Exception($"No out/*-linux-* directory in {SkiaDir}; run BuildSkiaLocal first");
             }
+            else if (SkiaConfig == "Debug")
+                throw new Exception("A Debug Skia comes from ./build.sh BuildSkiaLocal --skia-config Debug; pass its checkout with --skia-dir");
             else
-                skia = await SkiaFetcher.EnsureSkiaAsync(RootDirectory, rid, SkiaConfig, LogInfo);
+                skia = await SkiaFetcher.EnsureSkiaAsync(RootDirectory, rid, LogInfo);
 
             var cmakeArgs = new List<string>
             {
@@ -134,40 +137,41 @@ partial class Build
 
     // ------------------------------------------------------------------ Skia build arguments
 
-    /// <summary>The gn arguments of tools/skia_release/build.py for a Linux Release (or Debug) build.</summary>
-    static List<string> LinuxGnArgs(string rid, bool debug, string compilerPrefix = "")
+    /// <summary>The gn arguments of a skia-builder Linux release (scripts/build.py), Release or Debug.</summary>
+    static List<string> LinuxGnArgs(string rid, bool debug, string cc = "clang-20", string cxx = "clang++-20")
     {
         var arm = rid == "linux-arm64";
         var args = new List<string> { debug ? "is_debug=true" : "is_official_build=true" };
         args.AddRange(
         [
-            $"target_cpu=\"{(arm ? "arm64" : "x64")}\"",
-            "skia_use_system_expat=false", "skia_use_system_libjpeg_turbo=false", "skia_use_system_libpng=false",
-            "skia_use_system_libwebp=false", "skia_use_system_zlib=false", "skia_use_system_freetype2=false",
-            "skia_use_system_harfbuzz=false", "skia_pdf_subset_harfbuzz=true", "skia_use_system_icu=false",
-            "skia_enable_skottie=true", "extra_cflags=[]", "extra_cflags_cc=[]", "extra_cflags+=[\"-fvisibility=default\"]",
-            "skia_icu_data_filter=\"//third_party/externals/icu/filters/common.json\"",
-            "skia_icu_data_filter_patch=\"//third_party/icu/skiko_desktop/filter.patch\"",
-            "skia_use_vulkan=true",
+            $"target_os=\"linux\"", $"target_cpu=\"{(arm ? "arm64" : "x64")}\"", $"cc=\"{cc}\"", $"cxx=\"{cxx}\"",
+            "skia_enable_tools=false", "skia_use_partition_alloc=false",
+            "skia_enable_ganesh=true", "skia_enable_graphite=true", "skia_use_dawn=false", "skia_use_vulkan=true",
+            "skia_enable_pdf=true", "skia_enable_skottie=true", "skia_enable_svg=true",
+            "skia_use_icu=true", "skia_use_harfbuzz=true", "skia_pdf_subset_harfbuzz=true",
+            "skia_use_system_expat=false", "skia_use_system_freetype2=false", "skia_use_system_harfbuzz=false",
+            "skia_use_system_icu=false", "skia_use_system_libjpeg_turbo=false", "skia_use_system_libpng=false",
+            "skia_use_system_libwebp=false", "skia_use_system_zlib=false",
+            "extra_cflags_cc=[\"-fno-exceptions\",\"-fno-rtti\"]",
         ]);
         if (arm)
             args.AddRange(["skia_gl_standard=\"gles\"", "skia_use_egl=true",
-                "extra_cflags_cc+=[\"-fno-exceptions\",\"-fno-rtti\",\"-D_GLIBCXX_USE_CXX11_ABI=0\",\"-mno-outline-atomics\"]"]);
+                "extra_cflags=[\"-ffunction-sections\",\"-fdata-sections\",\"-mno-outline-atomics\"]"]);
         else
-            args.Add("extra_cflags_cc+=[\"-fno-exceptions\",\"-fno-rtti\",\"-D_GLIBCXX_USE_CXX11_ABI=0\"]");
-        args.AddRange([$"cc=\"{compilerPrefix}gcc-11\"", $"cxx=\"{compilerPrefix}g++-11\"", "skia_gpu_as_extension=true", "skia_enable_graphite=true"]);
+            args.Add("extra_cflags=[\"-ffunction-sections\",\"-fdata-sections\"]");
         return args;
     }
 
-    /// <summary>The third-party checkouts that a Linux build with LinuxGnArgs needs (Dawn, ANGLE, SwiftShader, V8 and emsdk are not).</summary>
+    /// <summary>The third-party checkouts that a build with LinuxGnArgs needs (as skia-builder's fetch-skia.py).</summary>
     static readonly string[] LocalBuildDeps =
     [
-        "buildtools", "brotli", "dng_sdk", "expat", "freetype", "harfbuzz", "highway", "icu", "libjpeg-turbo", "libpng",
-        "libwebp", "perfetto", "piex", "vulkanmemoryallocator", "vulkan-headers", "vulkan-utility-libraries", "wuffs", "zlib",
+        "buildtools", "brotli", "delaunator-cpp", "dng_sdk", "expat", "freetype", "harfbuzz", "highway", "icu",
+        "libjpeg-turbo", "libpng", "libwebp", "perfetto", "piex", "vulkanmemoryallocator", "vulkan-headers",
+        "vulkan-utility-libraries", "wuffs", "zlib",
     ];
 
     Target BuildSkiaLocal => _ => _
-        .Description("Build a Skia checkout (--skia-dir) with the Linux arguments of the pinned release, plus --gn-args")
+        .Description("Build a Skia checkout (--skia-dir) with the arguments of the pinned release (--skia-config Debug for a debug build), plus --gn-args")
         .Requires(() => SkiaDir)
         .Executes(() =>
         {
@@ -198,10 +202,9 @@ partial class Build
             if (!(SkiaDir / "bin" / "gn").FileExists())
                 SkiaFetcher.Run("python3", [SkiaDir / "bin" / "fetch-gn"], LogInfo);
 
-            var args = LinuxGnArgs(rid, SkiaConfig == "Debug");
-            if (NoDocker) args = args.Select(a => a.Replace("gcc-11", "gcc").Replace("g++-11", "g++")).ToList();
+            var args = NoDocker ? LinuxGnArgs(rid, SkiaConfig == "Debug", "clang", "clang++") : LinuxGnArgs(rid, SkiaConfig == "Debug");
             if (!string.IsNullOrWhiteSpace(GnArgs)) args.Add(GnArgs);
-            var script = $"bin/gn gen {outDir} --args='{string.Join(" ", args)}' && ninja -C {outDir} skia modules skia_ganesh_ext skia_graphite_ext";
+            var script = $"bin/gn gen {outDir} --args='{string.Join(" ", args)}' && ninja -C {outDir} skia modules";
             if (NoDocker)
                 SkiaFetcher.Run("bash", ["-c", $"cd '{SkiaDir}' && {script}"], LogInfo);
             else
@@ -213,51 +216,62 @@ partial class Build
             Log.Information("Built {Dir}. Use ./build.sh Native --skia-dir {Skia}", SkiaDir / outDir, SkiaDir);
         });
 
-    Target VerifyDefines => _ => _
-        .Description("Compare bindings/defines.*.rsp with `gn desc` of the pinned Skia tag")
-        .Executes(() =>
-        {
-            var lockFile = SkiaFetcher.ReadLock(RootDirectory);
-            var src = RootDirectory / "external" / "skia-src" / lockFile.Tag;
-            if (!(src / "BUILD.gn").FileExists())
-            {
-                src.CreateOrCleanDirectory();
-                SkiaFetcher.Run("git", ["clone", "--depth", "1", "--branch", lockFile.Tag, $"https://github.com/{lockFile.Repository}.git", src], LogInfo);
-            }
-            if (!(src / "bin" / "gn").FileExists())
-                SkiaFetcher.Run("python3", [src / "bin" / "fetch-gn"], LogInfo);
+    // ------------------------------------------------------------------ defines
 
-            string[] targets =
-            [
-                "//:skia", "//:skia_ganesh_ext", "//:skia_graphite_ext", "//modules/skparagraph:skparagraph",
-                "//modules/skottie:skottie", "//modules/svg:svg", "//modules/skunicode:skunicode_icu",
-            ];
-            var sets = new Dictionary<string, HashSet<string>>();
-            foreach (var rid in new[] { "linux-x64", "linux-arm64" })
-            {
-                var outDir = src / "out" / ("verify-" + rid);
-                SkiaFetcher.Run(src / "bin" / "gn", ["gen", outDir, $"--root={src}", "--args=" + string.Join(" ", LinuxGnArgs(rid, false).Select(a => a.Replace("gcc-11", "gcc").Replace("g++-11", "g++")))], LogInfo);
-                var defines = new HashSet<string>();
-                foreach (var t in targets)
-                    foreach (var d in Capture(src / "bin" / "gn", "desc", outDir, t, "defines", $"--root={src}"))
-                        if (!d.Contains("_IMPLEMENTATION") && !d.StartsWith("U_", StringComparison.Ordinal) && d.Trim().Length > 0)
-                            defines.Add("-D" + d.Trim());
-                sets[rid] = defines;
-            }
-            var common = sets["linux-x64"];
-            var arm = sets["linux-arm64"].Except(common).ToHashSet();
-            var expectedCommon = File.ReadAllLines(RootDirectory / "bindings" / "defines.linux.rsp").Where(l => l.Trim().Length > 0).ToHashSet();
-            var expectedArm = File.ReadAllLines(RootDirectory / "bindings" / "defines.linux-arm64.rsp").Where(l => l.Trim().Length > 0).ToHashSet();
+    /// <summary>Defines NSkia adds to the archive's: Skia's bundled Vulkan headers (include/third_party/vulkan).</summary>
+    static readonly string[] NSkiaDefines = ["-DSK_USE_INTERNAL_VULKAN_HEADERS"];
+
+    static readonly string[] Rids = ["linux-x64", "linux-arm64"];
+
+    /// <summary>
+    /// The contents of bindings/defines.*.rsp from the archives' defines.txt: defines.linux.rsp holds the defines of
+    /// every RID plus NSkiaDefines, defines.&lt;rid&gt;.rsp those of one RID only.
+    /// </summary>
+    async Task<Dictionary<string, List<string>>> ExpectedDefinesAsync()
+    {
+        var perRid = new Dictionary<string, HashSet<string>>();
+        foreach (var rid in Rids)
+        {
+            var dir = await SkiaFetcher.EnsureSkiaAsync(RootDirectory, rid, LogInfo);
+            perRid[rid] = File.ReadAllLines(Path.Combine(SkiaFetcher.LibDir(dir, rid), "defines.txt")).Where(l => l.Trim().Length > 0).ToHashSet();
+        }
+        var common = perRid.Values.Aggregate((a, b) => a.Intersect(b).ToHashSet());
+        var files = new Dictionary<string, List<string>>
+        {
+            ["defines.linux.rsp"] = common.Concat(NSkiaDefines).Distinct().OrderBy(d => d, StringComparer.Ordinal).ToList(),
+        };
+        foreach (var (rid, set) in perRid)
+            files[$"defines.{rid}.rsp"] = set.Except(common).OrderBy(d => d, StringComparer.Ordinal).ToList();
+        return files;
+    }
+
+    async Task WriteDefinesAsync()
+    {
+        foreach (var (file, defines) in await ExpectedDefinesAsync())
+        {
+            var path = RootDirectory / "bindings" / file;
+            if (defines.Count == 0) path.DeleteFile();
+            else File.WriteAllLines(path, defines);
+        }
+    }
+
+    Target VerifyDefines => _ => _
+        .Description("Compare bindings/defines.*.rsp with the defines.txt of the pinned archives")
+        .Executes(async () =>
+        {
             var problems = new List<string>();
-            problems.AddRange(common.Except(expectedCommon).Select(d => $"missing in defines.linux.rsp: {d}"));
-            problems.AddRange(expectedCommon.Except(common).Select(d => $"extra in defines.linux.rsp: {d}"));
-            problems.AddRange(arm.Except(expectedArm).Select(d => $"missing in defines.linux-arm64.rsp: {d}"));
-            problems.AddRange(expectedArm.Except(arm).Select(d => $"extra in defines.linux-arm64.rsp: {d}"));
+            foreach (var (file, expected) in await ExpectedDefinesAsync())
+            {
+                var path = RootDirectory / "bindings" / file;
+                var actual = path.FileExists() ? File.ReadAllLines(path).Where(l => l.Trim().Length > 0).ToHashSet() : [];
+                problems.AddRange(expected.Except(actual).Select(d => $"missing in {file}: {d}"));
+                problems.AddRange(actual.Except(expected).Select(d => $"extra in {file}: {d}"));
+            }
             if (problems.Count > 0)
             {
                 foreach (var p in problems) Log.Error(p);
-                throw new Exception("The defines differ from the pinned Skia build");
+                throw new Exception("The defines differ from the pinned Skia archives; run ./build.sh BumpSkia --tag <tag> to rewrite them");
             }
-            Log.Information("Defines match {Tag} ({Count} common, {Arm} arm64-only)", lockFile.Tag, common.Count, arm.Count);
+            Log.Information("Defines match {Tag}", SkiaFetcher.ReadLock(RootDirectory).Tag);
         });
 }

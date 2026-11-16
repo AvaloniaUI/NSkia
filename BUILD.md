@@ -16,7 +16,10 @@ C# never calls a mangled C++ symbol. The same managed assembly serves linux-x64 
 | `NSkia.NativeAssets.Linux` | `runtimes/linux-{x64,arm64}/native/libnskia.so`. Needs glibc 2.31 or newer and `libfontconfig.so.1`. |
 
 The version is `<milestone>.<rev>.<patch>`. For example, `158.0.0` binds Skia milestone 158.
-`bindings/skia.lock.json` records the pinned Skia release.
+`bindings/skia.lock.json` records the pinned Skia build: a release of
+[AvaloniaUI/skia-builder](https://github.com/AvaloniaUI/skia-builder) (Skia from `google/skia`, built
+with Clang 20 against the gcc-11 libstdc++ on Ubuntu 20.04), its Skia commit, and the SHA-256 of each
+archive.
 
 ## Example
 
@@ -127,17 +130,17 @@ dotnet build NSkia.slnx           # the first build also runs the generator
 ./build.sh Pack                   # artifacts/packages/*.nupkg (needs both RIDs)
 ```
 
-The native build runs in an Ubuntu 20.04 image with gcc-11 (`native/docker`), the toolchain of
-the Skia archives. Use `--no-docker` for a host build. Other targets:
+The native build runs in an Ubuntu 20.04 image (`native/docker`) with gcc-11 and the libstdc++
+that the Skia archives use. Use `--no-docker` for a host build. Other targets:
 
 | Target | Does |
 |---|---|
-| `DownloadSkia [--rid] [--skia-config Release\|Debug]` | Downloads and checks the archives into `external/skia/<tag>/<rid>-<config>/`. |
-| `Native --skia-dir <path>` | Builds against a self-built Skia tree (local debugging only). |
+| `DownloadSkia [--rid]` | Downloads and checks the archive into `external/skia/<tag>/<rid>/`. |
+| `Native --skia-dir <path> [--skia-config Debug]` | Builds against a self-built Skia tree (local debugging only). |
 | `Native --track-live` | Counts owned objects for the leak tests. |
-| `BuildSkiaLocal --skia-dir <path> [--gn-args ...]` | Builds a Skia checkout with the arguments of the pinned release. |
-| `VerifyDefines` | Compares `bindings/defines.*.rsp` with `gn desc` of the pinned tag. |
-| `BumpSkia --tag mNNN-xxxx` | Pins another release, regenerates and prints the coverage difference. |
+| `BuildSkiaLocal --skia-dir <path> [--skia-config Debug] [--gn-args ...]` | Builds a Skia checkout with the arguments of the pinned release, with Clang 20 in the build image. A Debug Skia comes only from here. |
+| `VerifyDefines` | Compares `bindings/defines.*.rsp` with the `defines.txt` of the pinned archives. |
+| `BumpSkia --tag mNNN-xxxxxxxxxx [--skia-releases <repo>]` | Pins another skia-builder release from its `manifest.json`, rewrites the defines, regenerates and prints the coverage difference. |
 
 ### Generated code
 

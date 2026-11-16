@@ -39,7 +39,7 @@ static partial class GeneratorProgram
         }
         root ??= FindRoot();
         void Log(string s) => Console.WriteLine(s);
-        skiaDir ??= await SkiaFetcher.EnsureSkiaAsync(root, rid, "Release", Log);
+        skiaDir ??= await SkiaFetcher.EnsureSkiaAsync(root, rid, Log);
         sysroot ??= SkiaFetcher.EnsureSysroot(root, "linux-x64", Log);
 
         var paths = new GeneratorPaths { Root = root, SkiaDir = Path.GetFullPath(skiaDir), SysrootDir = Path.GetFullPath(sysroot) };

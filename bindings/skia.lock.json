@@ -1,12 +1,20 @@
 {
-  "repository": "JetBrains/skia",
-  "tag": "m158-1d20173233",
+  "repository": "AvaloniaUI/skia-builder",
+  "tag": "m158-707e33875f",
+  "skia": "google/skia",
+  "sha": "707e33875fb45f2997a4d781128bec122fb777b4",
   "milestone": 158,
-  "version": "158.0.0",
+  "version": "158.1.0",
   "assets": {
-    "linux-x64-Release":   { "name": "Skia-m158-1d20173233-linux-Release-x64.zip",   "size": 43663321,  "sha256": "48fc0d31527f6a53af7993ef1608e3e694834cfa05e84bc06b1cca113821d73a" },
-    "linux-arm64-Release": { "name": "Skia-m158-1d20173233-linux-Release-arm64.zip", "size": 43575488,  "sha256": "39f9c595cbd09ee6c2fa1d5941572f84a93c2aa4f1af8448f5261d76b47f6db1" },
-    "linux-x64-Debug":     { "name": "Skia-m158-1d20173233-linux-Debug-x64.zip",     "size": 647417256, "sha256": "826a5795857d5ce19e7b2d32d314fc76ec1fe94f2e988c48282a2408c44db46f" },
-    "linux-arm64-Debug":   { "name": "Skia-m158-1d20173233-linux-Debug-arm64.zip",   "size": 645834792, "sha256": "23bc21d2c9cdd9413566b35b3282d152bc94146c34b4223e476944b510dda223" }
+    "linux-x64": {
+      "name": "skia-m158-707e33875f-linux-x64.tar.gz",
+      "size": 48208644,
+      "sha256": "a1c5f8fcc7e4e1031b51665e3bb5158709f42817006944f47befc0b40f4d42d2"
+    },
+    "linux-arm64": {
+      "name": "skia-m158-707e33875f-linux-arm64.tar.gz",
+      "size": 47350912,
+      "sha256": "0fdffd4ba644966cbe9a6a599364aaa0a157d46342fadd2945433bb67afa572a"
+    }
   }
 }

@@ -139,11 +139,15 @@
         },
         "SkiaConfig": {
           "type": "string",
-          "description": "Skia archive configuration: Release (default) or Debug (local only)"
+          "description": "Skia configuration: Release (the pinned archive, default) or Debug (a BuildSkiaLocal build, with --skia-dir)"
         },
         "SkiaDir": {
           "type": "string",
           "description": "A self-built Skia tree to use instead of the pinned archive (local debugging only, never packed)"
+        },
+        "SkiaReleases": {
+          "type": "string",
+          "description": "GitHub repository of the Skia releases for BumpSkia (default: the one in skia.lock.json)"
         },
         "Tag": {
           "type": "string",

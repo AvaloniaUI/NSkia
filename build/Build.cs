@@ -26,7 +26,7 @@ partial class Build : NukeBuild
     [Parameter("Runtime identifier of the natives: linux-x64 or linux-arm64 (default: host)")]
     readonly string Rid;
 
-    [Parameter("Skia archive configuration: Release (default) or Debug (local only)")]
+    [Parameter("Skia configuration: Release (the pinned archive, default) or Debug (a BuildSkiaLocal build, with --skia-dir)")]
     readonly string SkiaConfig = "Release";
 
     [Parameter("Accept a lower binding coverage and rewrite bindings/coverage-baseline.json")]
@@ -40,11 +40,11 @@ partial class Build : NukeBuild
     void LogInfo(string s) => Log.Information(s);
 
     Target DownloadSkia => _ => _
-        .Description("Download and verify the pinned Skia archives into external/skia/<tag>/<rid>-<config>/")
+        .Description("Download and verify the pinned Skia archive into external/skia/<tag>/<rid>/")
         .Executes(async () =>
         {
-            var dir = await SkiaFetcher.EnsureSkiaAsync(RootDirectory, HostOrRid, SkiaConfig, LogInfo);
-            Log.Information("Skia {Rid}-{Config} is in {Dir}", HostOrRid, SkiaConfig, dir);
+            var dir = await SkiaFetcher.EnsureSkiaAsync(RootDirectory, HostOrRid, LogInfo);
+            Log.Information("Skia {Rid} is in {Dir}", HostOrRid, dir);
         });
 
     Target PrepareSysroot => _ => _
@@ -56,7 +56,7 @@ partial class Build : NukeBuild
         .DependsOn(PrepareSysroot)
         .Executes(async () =>
         {
-            if (SkiaDir == null) await SkiaFetcher.EnsureSkiaAsync(RootDirectory, "linux-x64", "Release", LogInfo);
+            if (SkiaDir == null) await SkiaFetcher.EnsureSkiaAsync(RootDirectory, "linux-x64", LogInfo);
             RunGenerator(UpdateBaseline);
         });
 

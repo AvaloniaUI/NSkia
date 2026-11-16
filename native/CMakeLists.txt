@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 project(nskia LANGUAGES CXX)
 
-set(NSKIA_SKIA_DIR "" CACHE PATH "Unpacked Skia archive (headers and out/<config>-linux-<arch>/*.a)")
+set(NSKIA_SKIA_DIR "" CACHE PATH "Unpacked Skia archive or Skia checkout (headers and out/<config>-linux-<arch>/*.a)")
 set(NSKIA_SKIA_LIB_DIR "" CACHE PATH "Directory with the Skia static libraries (default: the only out/*/ directory)")
 set(NSKIA_RID "linux-x64" CACHE STRING "Runtime identifier")
-set(NSKIA_SKIA_CONFIG "Release" CACHE STRING "Release or Debug Skia archive")
+set(NSKIA_SKIA_CONFIG "Release" CACHE STRING "Release (the pinned archive) or Debug (a BuildSkiaLocal build)")
 set(NSKIA_TRACK_LIVE OFF CACHE BOOL "Count new/delete of owned types (leak tests)")
 
 if(NOT NSKIA_SKIA_DIR)
@@ -53,7 +53,7 @@ target_include_directories(nskia PRIVATE
   "${NSKIA_SKIA_DIR}/include/third_party/vulkan")
 target_compile_options(nskia PRIVATE
   -fno-rtti -fno-exceptions -fvisibility=hidden -fvisibility-inlines-hidden
-  -ffunction-sections -fdata-sections -D_GLIBCXX_USE_CXX11_ABI=0 -Wno-attributes ${_defines})
+  -ffunction-sections -fdata-sections -Wno-attributes ${_defines})
 if(NSKIA_RID STREQUAL "linux-arm64")
   target_compile_options(nskia PRIVATE -mno-outline-atomics)
 endif()

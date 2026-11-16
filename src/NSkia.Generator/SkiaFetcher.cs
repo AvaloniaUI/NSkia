@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Formats.Tar;
 
 namespace NSkia.Tooling;
 
@@ -19,7 +20,8 @@ public static class SkiaFetcher
 {
     public sealed record LockAsset(string Name, long Size, string Sha256);
 
-    public sealed record LockFile(string Repository, string Tag, int Milestone, string Version, Dictionary<string, LockAsset> Assets);
+    /// <summary>A skia-builder release: <paramref name="Sha"/> is the Skia commit, assets are keyed by RID.</summary>
+    public sealed record LockFile(string Repository, string Tag, string Skia, string Sha, int Milestone, string Version, Dictionary<string, LockAsset> Assets);
 
     public static LockFile ReadLock(string root)
     {
@@ -29,6 +31,7 @@ public static class SkiaFetcher
         foreach (var a in r.GetProperty("assets").EnumerateObject())
             assets[a.Name] = new LockAsset(a.Value.GetProperty("name").GetString()!, a.Value.GetProperty("size").GetInt64(), a.Value.GetProperty("sha256").GetString()!);
         return new LockFile(r.GetProperty("repository").GetString()!, r.GetProperty("tag").GetString()!,
+            r.GetProperty("skia").GetString()!, r.GetProperty("sha").GetString()!,
             r.GetProperty("milestone").GetInt32(), r.GetProperty("version").GetString()!, assets);
     }
 
@@ -38,22 +41,26 @@ public static class SkiaFetcher
         _ => "linux-x64",
     };
 
-    public static string SkiaDir(string root, LockFile lockFile, string rid, string config) =>
-        Path.Combine(root, "external", "skia", lockFile.Tag, $"{rid}-{config}");
+    public static string SkiaDir(string root, LockFile lockFile, string rid) =>
+        Path.Combine(root, "external", "skia", lockFile.Tag, rid);
 
-    /// <summary>Downloads and unpacks the archive for <paramref name="rid"/> and <paramref name="config"/> unless it is present.</summary>
-    public static async Task<string> EnsureSkiaAsync(string root, string rid, string config, Action<string> log)
+    /// <summary>The directory of the static libraries in an unpacked archive: out/Release-linux-&lt;arch&gt;.</summary>
+    public static string LibDir(string skiaDir, string rid) =>
+        Path.Combine(skiaDir, "out", "Release-" + rid);
+
+    /// <summary>Downloads and unpacks the archive for <paramref name="rid"/> unless it is present.</summary>
+    public static async Task<string> EnsureSkiaAsync(string root, string rid, Action<string> log)
     {
         var lockFile = ReadLock(root);
-        var dir = SkiaDir(root, lockFile, rid, config);
+        var dir = SkiaDir(root, lockFile, rid);
         var stamp = Path.Combine(dir, ".nskia-unpacked");
         if (File.Exists(stamp)) return dir;
-        if (!lockFile.Assets.TryGetValue($"{rid}-{config}", out var asset))
-            throw new InvalidOperationException($"bindings/skia.lock.json has no asset for {rid}-{config}");
+        if (!lockFile.Assets.TryGetValue(rid, out var asset))
+            throw new InvalidOperationException($"bindings/skia.lock.json has no asset for {rid}");
 
-        var zip = Path.Combine(root, "external", "skia", lockFile.Tag, asset.Name);
-        Directory.CreateDirectory(Path.GetDirectoryName(zip)!);
-        if (!File.Exists(zip) || !HashMatches(zip, asset.Sha256))
+        var archive = Path.Combine(root, "external", "skia", lockFile.Tag, asset.Name);
+        Directory.CreateDirectory(Path.GetDirectoryName(archive)!);
+        if (!File.Exists(archive) || !HashMatches(archive, asset.Sha256))
         {
             var url = $"https://github.com/{lockFile.Repository}/releases/download/{lockFile.Tag}/{asset.Name}";
             log($"Downloading {url} ({asset.Size / (1024 * 1024)} MB)");
@@ -62,16 +69,25 @@ public static class SkiaFetcher
             using (var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
             {
                 response.EnsureSuccessStatusCode();
-                await using var file = File.Create(zip + ".part");
+                await using var file = File.Create(archive + ".part");
                 await response.Content.CopyToAsync(file);
             }
-            File.Move(zip + ".part", zip, overwrite: true);
-            if (!HashMatches(zip, asset.Sha256))
+            File.Move(archive + ".part", archive, overwrite: true);
+            if (!HashMatches(archive, asset.Sha256))
                 throw new InvalidDataException($"SHA-256 of {asset.Name} does not match bindings/skia.lock.json");
         }
         log($"Unpacking {asset.Name} to {dir}");
         if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
-        ZipFile.ExtractToDirectory(zip, dir);
+        // The archive holds one top-level directory (skia-<tag>-linux-<arch>); its content becomes dir.
+        var staging = dir + ".unpacking";
+        if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        Directory.CreateDirectory(staging);
+        await using (var gz = new GZipStream(File.OpenRead(archive), CompressionMode.Decompress))
+            await TarFile.ExtractToDirectoryAsync(gz, staging, overwriteFiles: true);
+        var top = Directory.GetDirectories(staging);
+        if (top.Length != 1) throw new InvalidDataException($"{asset.Name} should hold one top-level directory");
+        Directory.Move(top[0], dir);
+        Directory.Delete(staging, recursive: true);
         File.WriteAllText(stamp, asset.Sha256);
         return dir;
     }
