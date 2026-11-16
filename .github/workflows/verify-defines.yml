@@ -1,0 +1,25 @@
+name: Verify defines
+
+# Runs when the pinned Skia release or the defines change (spec section 2.1).
+on:
+  push:
+    paths:
+      - bindings/skia.lock.json
+      - bindings/defines.*.rsp
+  pull_request:
+    paths:
+      - bindings/skia.lock.json
+      - bindings/defines.*.rsp
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: ./build.sh VerifyDefines

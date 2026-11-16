@@ -90,6 +90,18 @@ partial class Build : NukeBuild
         .DependsOn(Compile)
         .Executes(() => SkiaFetcher.Run("bash", [RootDirectory / "test-headless.sh"], LogInfo));
 
+    Target AotSmoke => _ => _
+        .Description("Publish samples/Raster with NativeAOT (warnings are errors) and run it")
+        .Executes(() =>
+        {
+            var output = ArtifactsDirectory / "aot" / HostOrRid;
+            output.CreateOrCleanDirectory();
+            SkiaFetcher.Run("dotnet", ["publish", RootDirectory / "samples" / "Raster", "-c", "Release", "-r", HostOrRid,
+                "-p:NSkiaSkipGenerate=true", "-p:TreatWarningsAsErrors=true", "-o", output], LogInfo);
+            SkiaFetcher.Run(output / "Raster", [output / "aot.png"], LogInfo);
+            if (!(output / "aot.png").FileExists()) throw new Exception("The NativeAOT sample wrote no image");
+        });
+
     Target BenchmarkGate => _ => _
         .Description("Run the ZeroAlloc benchmarks (short job) and fail if any allocates (spec section 12)")
         .Executes(() =>
