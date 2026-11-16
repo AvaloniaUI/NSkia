@@ -106,6 +106,8 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         }
 
         var fn = m.Fn!;
+        if (m.Kind == MemberKind.Constructor && m.Owner is ClassModel { IsStaticOnly: true })
+            throw new UnsupportedException("constructor of a class with only static members");
         NameUnnamedParameters(fn);
         var docNullable = DocumentedNullable(fn);
         // Trailing pointers documented as "may be nullptr" act as "= nullptr" defaults.
@@ -709,6 +711,12 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             if (!byRule && !byConfig) continue;
             if (!isVoid && !Marshal.IsElementBlittable(ptr.Elem)) continue;
             Marshal.MakeSpanPair(ps[i], ptr, ps[i + 1], countType);
+            // (const void* text, size_t byteLength, SkTextEncoding encoding): a string overload passes UTF-16.
+            if (isVoid && ptr.ConstElem && i + 2 < ps.Count && types[i + 2] is TEnum { Enum.CppName: "SkTextEncoding" })
+            {
+                ps[i].TextEncoding = ps[i + 2];
+                ps[i + 2].IsTextEncoding = true;
+            }
             // A preceding pointer with the same element type shares the count (mapPoints(dst, src, count)).
             if (i > 0 && types[i - 1] is TPtr prev && prev.Elem == ptr.Elem && !ps[i - 1].Hidden)
             {
@@ -920,6 +928,8 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             Emit(m, name, thunk, included, omitted, ret, useDefaults: false, cstringRaw: true).IsPrimary = false;
         if (included.Any(p => p.IsUtf8Pair))
             Emit(m, name, thunk, included, omitted, ret, useDefaults: false, cstringRaw: false, utf8Spans: true).IsPrimary = false;
+        if (included.Any(p => p.TextEncoding != null && included.Contains(p.TextEncoding)))
+            Emit(m, name, thunk, included, omitted, ret, useDefaults, cstringRaw: false, utf16Text: true).IsPrimary = false;
         if (m.Kind != MemberKind.Constructor && included.Any(p => p.ConveniencePubParams != null && p.Callback != null))
         {
             var conv = Emit(m, name, thunk, included, omitted, ret, useDefaults: false, cstringRaw: false, convenience: true);
@@ -984,7 +994,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         return args;
     }
 
-    CsMethod Emit(MemberModel m, string name, ThunkModel thunk, List<ParamPlan> included, List<ParamPlan> omitted, ReturnPlan ret, bool useDefaults, bool cstringRaw, bool convenience = false, bool utf8Spans = false)
+    CsMethod Emit(MemberModel m, string name, ThunkModel thunk, List<ParamPlan> included, List<ParamPlan> omitted, ReturnPlan ret, bool useDefaults, bool cstringRaw, bool convenience = false, bool utf8Spans = false, bool utf16Text = false)
     {
         var cs = NewMethod(m, name, ret);
         var pre = new List<string>();
@@ -1000,6 +1010,24 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             {
                 cs.Params.Add(("", "byte*", p.Name, null));
                 rawArgs.Add(p.Name);
+                continue;
+            }
+            if (utf16Text && p.TextEncoding != null)
+            {
+                cs.Params.Add(("", "string", p.Name, null));
+                pre.Add($"global::System.ArgumentNullException.ThrowIfNull({p.Name});");
+                fixeds.Add($"fixed (char* __p{p.Index} = {p.Name})");
+                rawArgs.Add($"(byte*)__p{p.Index}");
+                continue;
+            }
+            if (utf16Text && p.IsTextEncoding)
+            {
+                rawArgs.Add("global::NSkia.SkTextEncoding.UTF16");
+                continue;
+            }
+            if (utf16Text && p.Hidden && included.FirstOrDefault(x => x.TextEncoding != null) is { } text && p.RawArgs.Count == 1 && p.RawArgs[0].Contains($"{text.Name}.Length", StringComparison.Ordinal))
+            {
+                rawArgs.Add(p.RawArgs[0].Replace($"{text.Name}.Length", $"({text.Name}.Length * 2)"));
                 continue;
             }
             if (utf8Spans && p.IsUtf8Pair)

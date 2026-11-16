@@ -156,3 +156,41 @@ public class RuntimeEffectSpanTests
         Assert.Equal(SkColor.FromRgb(0, 0, 255), pixmap.GetColor(1, 1));
     }
 }
+
+/// <summary>Uniform and child assignment on SkRuntimeEffectBuilder.</summary>
+public class RuntimeEffectBuilderTests
+{
+    [Fact]
+    public void Builder_sets_uniforms_and_children()
+    {
+        using var result = SkRuntimeEffect.MakeForShader("""
+            uniform shader child;
+            uniform half4 tint;
+            uniform float3x3 m;
+            half4 main(float2 p) { return child.eval(p) * tint * half(m[0][0]); }
+            """);
+        using var effect = result.Effect ?? throw new InvalidOperationException(result.ErrorText);
+        using var builder = new SkRuntimeEffectBuilder(effect);
+        Assert.True(builder.SetUniform("tint", new SkColor4f { R = 0, G = 1, B = 0, A = 1 }));
+        Assert.True(builder.SetUniform("m", SkMatrix.Scale(1, 1)));
+        Assert.False(builder.SetUniform("tint", 1f));
+        Assert.False(builder.SetUniform("missing", 1f));
+        using var white = SkShaders.Color(SkColors.White) ?? throw new InvalidOperationException();
+        Assert.True(builder.SetChild("child", white));
+        Assert.False(builder.SetChild("missing", white));
+        using var shader = builder.MakeShader() ?? throw new InvalidOperationException("makeShader failed");
+        using var surface = SkSurfaces.Raster(SkImageInfo.MakeN32Premul(4, 4))!;
+        using (var paint = new SkPaint { Shader = shader })
+            surface.Canvas.DrawPaint(paint);
+        Assert.True(surface.PeekPixels(out var pixmap));
+        Assert.Equal(SkColor.FromRgb(0, 255, 0), pixmap.GetColor(1, 1));
+    }
+
+    [Fact]
+    public void Font_measures_strings()
+    {
+        using var font = new SkFont(TestAssets.TestTypeface, 20);
+        Assert.Equal(font.MeasureText(System.Text.Encoding.UTF8.GetBytes("NSkia"), SkTextEncoding.UTF8), font.MeasureText("NSkia"));
+        Assert.True(font.MeasureText("NSkia") > 0);
+    }
+}

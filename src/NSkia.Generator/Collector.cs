@@ -404,6 +404,10 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
             model.Kind = ClassKind.ValueClass;
 
         model.IsCpuOnly = config.CpuOnlyTypes.Contains(c.FullName);
+        if (model.Kind == ClassKind.Blittable && !model.IsSpecialization && !InstanceFields(c).Any() && c.BaseTypes.Count == 0
+            && c.Functions.Any(f => f.StorageQualifier == CppStorageQualifier.Static && IsPublic(f.Visibility))
+            && c.Functions.All(f => f.StorageQualifier == CppStorageQualifier.Static || !IsPublic(f.Visibility)))
+            model.IsStaticOnly = true;
     }
 
     void ResolveBases(ClassModel model)

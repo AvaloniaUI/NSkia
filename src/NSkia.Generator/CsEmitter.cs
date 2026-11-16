@@ -160,6 +160,10 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
         sb.AppendLine($"{i}/// <summary>Binds <c>{Xml(c.CppName)}</c> ({c.Kind}).</summary>");
         switch (c.Kind)
         {
+            case ClassKind.Blittable when c.IsStaticOnly:
+                sb.AppendLine($"{i}public static unsafe partial class {c.CsName}");
+                sb.AppendLine($"{i}{{");
+                break;
             case ClassKind.Blittable:
                 EmitBlittable(sb, c, level);
                 break;

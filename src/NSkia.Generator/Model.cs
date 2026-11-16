@@ -95,6 +95,9 @@ sealed class ClassModel : TypeModel
     public bool IsRefCounted => Kind is ClassKind.RefCounted or ClassKind.Interned;
     public bool IsStruct => Kind is ClassKind.Blittable or ClassKind.Mirror;
 
+    /// <summary>A C++ class with only static members (SkImageFilters): a C# static class.</summary>
+    public bool IsStaticOnly { get; set; }
+
     /// <summary>The C++ class whose unref/delete releases this object.</summary>
     public string ReleaseThunk => IsRefCounted
         ? IsNVRefCnt ? $"nskia_{CIdent}_unref" : "nskia_SkRefCnt_unref"

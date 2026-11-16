@@ -108,7 +108,7 @@ static partial class GeneratorProgram
         sb.AppendLine("{");
         sb.AppendLine("    public static TheoryData<string, int, int> BlittableStructs => new()");
         sb.AppendLine("    {");
-        foreach (var c in registry.Classes.Where(c => c.IsBound && c.Kind == ClassKind.Blittable).OrderBy(c => c.CppName, StringComparer.Ordinal))
+        foreach (var c in registry.Classes.Where(c => c.IsBound && c.Kind == ClassKind.Blittable && !c.IsStaticOnly).OrderBy(c => c.CppName, StringComparer.Ordinal))
             sb.AppendLine($"        {{ \"{c.CppName}\", {c.SizeOf}, System.Runtime.CompilerServices.Unsafe.SizeOf<{c.CsFullName}>() }},");
         sb.AppendLine("    };");
         sb.AppendLine("}");

@@ -67,6 +67,8 @@ More examples are in `samples/`:
   (`SkRuntimeEffect.ChildPtr`) are copied into the call.
 - Free functions are static methods of the class their header names, without the library prefix:
   `SkColors.ColorSetARGB`, `SkImageInfoFunctions.ColorTypeBytesPerPixel`, `Skcms.Parse`.
+- Text APIs that take bytes and an `SkTextEncoding` also take a `string` (`font.MeasureText("NSkia")`).
+- Runtime effects: `SkRuntimeEffectBuilder.SetUniform(name, value)` and `SetChild(name, shader)`.
 - Arguments that hold spans for one call (`SkGradient`, `SkCanvas::SaveLayerRec`) can also be passed as
   their constructor's parameters: `canvas.SaveLayer(bounds, paint, backdrop, flags)`.
 - Operators: `SkPoint`, `SkColor4f` and the other structs have the C++ arithmetic operators.

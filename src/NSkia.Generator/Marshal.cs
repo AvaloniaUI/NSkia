@@ -47,6 +47,12 @@ sealed class ParamPlan
     /// <summary>The element count of a fixed-size array parameter (<c>const SkPoint[4]</c>).</summary>
     public int? FixedArraySize { get; set; }
 
+    /// <summary>Text bytes whose encoding is the given later parameter: they also take a C# string (UTF-16).</summary>
+    public ParamPlan? TextEncoding { get; set; }
+
+    /// <summary>The encoding parameter of a text span (see <see cref="TextEncoding"/>).</summary>
+    public bool IsTextEncoding { get; set; }
+
     /// <summary>A span of value-class wrappers, copied element by element.</summary>
     public bool IsCopiedWrapperSpan { get; set; }
 
