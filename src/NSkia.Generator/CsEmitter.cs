@@ -90,6 +90,7 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
             sb.AppendLine("}");
             sb.AppendLine();
         }
+        if (builder.Directors?.Cs.GetValueOrDefault(module) is { } directors) sb.Append(directors);
         return sb.ToString();
     }
 

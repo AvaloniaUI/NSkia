@@ -53,6 +53,9 @@ sealed class CsMethod
 
 sealed class Builder(BindingConfig config, ModelRegistry registry)
 {
+    /// <summary>The C# implementations of C++ interfaces, built after the members.</summary>
+    public Directors? Directors { get; set; }
+
     readonly HashSet<string> _thunkNames = new(StringComparer.Ordinal);
     readonly TypeResolver _types = new(registry);
     public List<ThunkModel> Thunks { get; } = new();

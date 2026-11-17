@@ -157,6 +157,17 @@ public abstract unsafe class SkObject : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Hands the native object to native code, which takes ownership: returns its handle (zero for null) and marks the
+    /// wrapper consumed. A C# implementation of a Skia interface uses it to return a new object.
+    /// </summary>
+    public static nint Release(SkObject? o)
+    {
+        var handle = HandleOrNull(o);
+        o?.MarkConsumed();
+        return handle;
+    }
+
     /// <summary>Marks the wrapper as consumed by a function that took ownership (a <c>std::unique_ptr</c> argument).</summary>
     public void MarkConsumed()
     {

@@ -109,6 +109,9 @@ sealed class BindingConfig
     public required PatternSet<string> BindSpecializations { get; init; }
     public required PatternSet<bool> CastEdges { get; init; }
     public required PatternSet<bool> DrainReleaseQueue { get; init; }
+
+    /// <summary>Classes that C# can implement (Directors.cs).</summary>
+    public required PatternSet<bool> Directors { get; init; }
     public required HashSet<string> PropertyVerbDenylist { get; init; }
 
     static readonly JsonDocumentOptions JsonOptions = new()
@@ -143,7 +146,7 @@ sealed class BindingConfig
         var o = overridesDoc.RootElement;
         CheckKeys(o, "overrides.jsonc", "rename", "nullable", "nonNull", "ownership", "fastFunctions", "cpuOnlyTypes",
             "spanPairs", "mirrorStructs", "internedTypes", "forceMethod", "forceProperty", "flagsEnums", "intEnums", "blittable", "transientArgs",
-            "staticClassNames", "bindSpecializations", "castEdges", "propertyVerbDenylist", "drainReleaseQueue");
+            "staticClassNames", "bindSpecializations", "castEdges", "propertyVerbDenylist", "drainReleaseQueue", "directors");
 
         return new BindingConfig
         {
@@ -171,6 +174,7 @@ sealed class BindingConfig
             BindSpecializations = MapSet(o, "bindSpecializations", "overrides.jsonc"),
             CastEdges = ListSet(o, "castEdges"),
             DrainReleaseQueue = ListSet(o, "drainReleaseQueue"),
+            Directors = ListSet(o, "directors"),
             PropertyVerbDenylist = o.TryGetProperty("propertyVerbDenylist", out var verbs)
                 ? verbs.EnumerateArray().Select(v => v.GetString()!).ToHashSet()
                 : new HashSet<string>(),
@@ -188,7 +192,7 @@ sealed class BindingConfig
             ("internedTypes", InternedTypes.Unused), ("forceMethod", ForceMethod.Unused), ("forceProperty", ForceProperty.Unused),
             ("flagsEnums", FlagsEnums.Unused), ("intEnums", IntEnums.Unused), ("blittable", Blittable.Unused), ("transientArgs", TransientArgs.Unused), ("staticClassNames", StaticClassNames.Unused),
             ("bindSpecializations", BindSpecializations.Unused), ("castEdges", CastEdges.Unused),
-            ("drainReleaseQueue", DrainReleaseQueue.Unused),
+            ("drainReleaseQueue", DrainReleaseQueue.Unused), ("directors", Directors.Unused),
         ];
         foreach (var (name, unused) in sets)
             foreach (var u in unused)

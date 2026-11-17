@@ -59,6 +59,11 @@ static class CppEmitter
             guard.Enter(null);
             sb.AppendLine();
 
+            foreach (var (_, header, code) in builder.Directors?.CppDefinitions.Where(d => d.Module == module) ?? [])
+            {
+                guard.Enter(Guard(config, header));
+                sb.AppendLine(code);
+            }
             foreach (var t in builder.Thunks.Where(t => t.Module == module).OrderBy(t => Guard(config, t.Header) ?? "", StringComparer.Ordinal).ThenBy(t => t.Name, StringComparer.Ordinal))
             {
                 guard.Enter(Guard(config, t.Header));

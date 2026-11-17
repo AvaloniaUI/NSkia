@@ -70,9 +70,18 @@
   },
   "bindSpecializations": {
     "SkColor4f": "SkColor4f",
-    "skia::textlayout::TextRange": "TextRange"
+    "skia::textlayout::TextRange": "TextRange",
+    "skottie::ColorPropertyHandle": "ColorPropertyHandle",
+    "skottie::OpacityPropertyHandle": "OpacityPropertyHandle",
+    "skottie::TextPropertyHandle": "TextPropertyHandle",
+    "skottie::TransformPropertyHandle": "TransformPropertyHandle"
   },
   "castEdges": [],
+  // Interfaces that C# can implement: a Managed<Name> class whose virtual methods Skia calls.
+  "directors": [
+    "skottie::PropertyObserver", "skottie::Logger", "skottie::MarkerObserver",
+    "skresources::ResourceProvider", "SkDrawable", "SkStream", "SkStreamAsset", "SkWStream"
+  ],
   // Methods that drain the deferred release queue first: they run on the thread that owns the GPU context.
   "drainReleaseQueue": [
     "GrDirectContext::flush", "GrDirectContext::submit", "GrDirectContext::flushAndSubmit",

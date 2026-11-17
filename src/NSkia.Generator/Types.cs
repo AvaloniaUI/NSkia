@@ -172,6 +172,13 @@ sealed class TypeResolver(ModelRegistry registry)
 
     public (TRef Type, bool Const) Resolve(CppType type) => Resolve(type, null);
 
+    /// <summary>The name of a template parameter type: T, or T from "const T" when the parser leaves it unexposed.</summary>
+    static string TemplateParameterName(CppType t)
+    {
+        var name = t is CppTemplateParameterType tp ? tp.Name : ((CppUnexposedType)t).Name.Trim();
+        return name.StartsWith("const ", StringComparison.Ordinal) ? name["const ".Length..].Trim() : name;
+    }
+
     (TRef, bool) Resolve(CppType? type, string? typedefName)
     {
         if (type == null) return (new TUnsupported("?", "type not reported by the parser"), false);
@@ -225,12 +232,14 @@ sealed class TypeResolver(ModelRegistry registry)
                 var ps = f.Parameters.Select(p => Resolve(p.Type, null).Item1).ToList();
                 return (new TFnPtr(ret, ps, f.GetDisplayName()), false);
             }
-            case CppTemplateParameterType or CppUnexposedType when TemplateArgs != null && TemplateArgs.TryGetValue(type is CppTemplateParameterType tp ? tp.Name : ((CppUnexposedType)type).Name.Trim(), out var arg):
+            case CppTemplateParameterType or CppUnexposedType when TemplateArgs != null && TemplateArgs.TryGetValue(TemplateParameterName(type), out var arg):
             {
                 // Specialization arguments are canonical: SkRange<size_t> arrives as SkRange<unsigned long>.
+                var constName = type is CppUnexposedType { Name: var un } && un.Trim().StartsWith("const ", StringComparison.Ordinal);
                 if (Canonical(arg) is CppPrimitiveType { Kind: CppPrimitiveKind.UnsignedLong or CppPrimitiveKind.Long } lp)
-                    return (new TPrim(lp.Kind, lp.Kind == CppPrimitiveKind.UnsignedLong ? "size_t" : "ptrdiff_t"), false);
-                return Resolve(arg, typedefName);
+                    return (new TPrim(lp.Kind, lp.Kind == CppPrimitiveKind.UnsignedLong ? "size_t" : "ptrdiff_t"), constName);
+                var (resolved, isConst) = Resolve(arg, typedefName);
+                return (resolved, isConst || constName);
             }
             case CppUnexposedType u:
                 return ResolveUnexposed(u);

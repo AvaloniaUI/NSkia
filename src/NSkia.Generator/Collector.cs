@@ -377,9 +377,20 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
         var c = model.Cpp;
         if (model.IsSpecialization)
         {
-            model.Kind = ClassKind.Blittable;
-            model.IsTriviallyCopyable = true;
-            model.IsCopyable = model.IsCopyAssignable = true;
+            var fields = model.FieldSource!.Fields.Where(f => f.StorageQualifier != CppStorageQualifier.Static).ToList();
+            if (fields.All(f => !f.IsBitField && IsBlittableFieldType(Substitute(f.Type, model), 0, allowPointers: false)))
+            {
+                model.Kind = ClassKind.Blittable;
+                model.IsTriviallyCopyable = true;
+                model.IsCopyable = model.IsCopyAssignable = true;
+                return;
+            }
+            // A specialization that holds objects (PropertyHandle<T, NodeT> holds sk_sp<NodeT>): a native object.
+            var template = model.FieldSource!;
+            model.IsCopyable = template.Constructors.Any(f => f.Parameters.Count == 1 && f.Parameters[0].Type is CppReferenceType && IsPublic(f.Visibility) && (f.Flags & CppFunctionFlags.Deleted) == 0);
+            model.IsCopyAssignable = false;
+            model.HasPublicDestructor = true;
+            model.Kind = model.IsCopyable ? ClassKind.ValueClass : ClassKind.Owned;
             return;
         }
         model.IsPolymorphic = IsPolymorphic(c);

@@ -62,6 +62,8 @@ static partial class GeneratorProgram
         collector.Collect(compilations);
         var builder = new Builder(config, registry);
         builder.Build();
+        builder.Directors = new Directors(config, registry, builder);
+        builder.Directors.Build();
 
         if (list != null)
         {
