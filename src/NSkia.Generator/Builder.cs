@@ -253,7 +253,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
                 EmitOverloads(plans, $"_t{i}_{variant++}");
             }
         }
-        if (op != null) RegisterOperator(m, op);
+        if (op is { Kind: not "named" }) RegisterOperator(m, op);
     }
 
     ClassModel? TransientClass(TRef t) => t switch
@@ -514,6 +514,14 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
     {
         ["=="] = "eq", ["!="] = "ne", ["[]"] = "index", ["+"] = "add", ["-"] = "sub", ["*"] = "mul", ["/"] = "div",
         ["+="] = "add_assign", ["-="] = "sub_assign", ["*="] = "mul_assign", ["/="] = "div_assign",
+        ["="] = "assign", ["()"] = "call", ["->"] = "arrow", ["++"] = "inc",
+        ["|"] = "or", ["&"] = "and", ["^"] = "xor", ["~"] = "not", ["|="] = "or_assign", ["&="] = "and_assign", ["<"] = "lt",
+    };
+
+    /// <summary>Operators bound as named methods: assignment, call, dereference and increment.</summary>
+    static readonly Dictionary<string, string> NamedOperators = new()
+    {
+        ["="] = "Assign", ["()"] = "Invoke", ["->"] = "Get", ["++"] = "Next",
     };
 
     static ClassModel? OperandClass(TRef t) => t switch
@@ -534,6 +542,34 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         var classes = operands.Select(OperandClass).ToList();
         bool IsStruct(ClassModel? c) => c is { Kind: ClassKind.Blittable };
         var helper = $"__op_{OperatorNames[token]}";
+
+        if (token is "|" or "&" or "^" or "~" or "|=" or "&=" && operands.All(o => o is TEnum or TLRef { Elem: TEnum } or TUnsupported or TClass { Class.IsSpecialization: true }))
+        {
+            m.Fail(DeclState.Manual, "C# [Flags] enums have bitwise operators");
+            return null;
+        }
+        if (token == "<")
+        {
+            m.Fail(DeclState.Manual, "an ordering for C++ containers");
+            return null;
+        }
+        if (token == "+=" && classes[0]?.CppName == "SkString")
+        {
+            m.Fail(DeclState.Manual, "SkString.Append");
+            return null;
+        }
+        if (token == "=" && member && classes[0] is { Kind: ClassKind.Blittable })
+        {
+            m.Fail(DeclState.Manual, "C# assignment copies the struct");
+            return null;
+        }
+        // Unary * on an iterator or smart handle is its value; binary * stays arithmetic.
+        if (token == "*" && member && fn.Parameters.Count == 0) return new OperatorInfo("named", token, "Get", (ClassModel)m.Owner, true);
+        if (NamedOperators.TryGetValue(token, out var named))
+        {
+            if (!member || token == "++" && fn.Parameters.Count != 0) throw new UnsupportedException("operator overload");
+            return new OperatorInfo("named", token, named, (ClassModel)m.Owner, fn.Parameters.Count == 0);
+        }
 
         if (token is "+=" or "-=" or "*=" or "/=")
         {

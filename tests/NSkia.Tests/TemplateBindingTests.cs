@@ -232,3 +232,31 @@ public class UnionTests
         Assert.Equal(sizeof(float) * 8, System.Runtime.CompilerServices.Unsafe.SizeOf<skcms_Curve>());
     }
 }
+
+public class OperatorMethodTests
+{
+    [Fact]
+    public void Assign_copies_into_an_existing_object()
+    {
+        using var source = new SkPaint { Color = SkColor.FromRgb(1, 2, 3), StrokeWidth = 7 };
+        using var target = new SkPaint();
+        Assert.Same(target, target.Assign(source));
+        Assert.Equal(SkColor.FromRgb(1, 2, 3), target.Color);
+        Assert.Equal(7, target.StrokeWidth);
+    }
+
+    [Fact]
+    public void Bbh_factory_invoke_makes_a_hierarchy_that_search_fills()
+    {
+        using var factory = new SkRTreeFactory();
+        using var bbh = factory.Invoke() ?? throw new InvalidOperationException();
+        using var recorder = new SkPictureRecorder();
+        var canvas = recorder.BeginRecording(new SkRect { Right = 100, Bottom = 100 }, bbh)!;
+        using var paint = new SkPaint();
+        canvas.DrawRect(new SkRect { Left = 0, Top = 0, Right = 10, Bottom = 10 }, paint);
+        canvas.DrawRect(new SkRect { Left = 50, Top = 50, Right = 60, Bottom = 60 }, paint);
+        using var picture = recorder.FinishRecordingAsPicture();
+        bbh.Search(new SkRect { Left = 45, Top = 45, Right = 70, Bottom = 70 }, out var hits);
+        Assert.Single(hits);
+    }
+}
