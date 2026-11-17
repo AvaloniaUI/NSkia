@@ -286,6 +286,8 @@ sealed class TypeResolver(ModelRegistry registry)
         else if (full.StartsWith("std::basic_string<char16_t", StringComparison.Ordinal)) kind = "u16string";
         else if (full.StartsWith("std::basic_string_view<char,", StringComparison.Ordinal)) kind = "string_view";
         else if (full.StartsWith("std::array<", StringComparison.Ordinal)) kind = "array";
+        else if (full.StartsWith("std::tuple<", StringComparison.Ordinal)) kind = "tuple";
+        else if (full.StartsWith("skia_private::TArray<", StringComparison.Ordinal) || full.StartsWith("skia_private::STArray<", StringComparison.Ordinal)) kind = "tarray";
         if (kind == null && System.Text.RegularExpressions.Regex.Match(full, @"^std::chrono::duration<[^,]+, std::ratio<(\d+), (\d+)>>$") is { Success: true } dm)
             return new TDuration(long.Parse(dm.Groups[1].Value), long.Parse(dm.Groups[2].Value));
         if (kind == null)
@@ -311,6 +313,15 @@ sealed class TypeResolver(ModelRegistry registry)
                 args.Add(new TUnsupported(a.ArgString ?? "?", "non-type template argument"));
                 consts.Add(false);
             }
+        }
+        if (kind == "tarray")
+        {
+            // TArray<T, MEM_MOVE> and STArray<N, T, MEM_MOVE>: the element type, and N for STArray.
+            var elemIndex = args.FindIndex(a => a is not TUnsupported);
+            if (elemIndex < 0) return new TUnsupported(full, $"template {full}");
+            var n = full.StartsWith("skia_private::STArray<", StringComparison.Ordinal) ? c.TemplateSpecializedArguments[0].ArgString : null;
+            var spelling = n != null ? $"skia_private::STArray<{n}, {args[elemIndex].Cpp}>" : $"skia_private::TArray<{args[elemIndex].Cpp}>";
+            return new TTemplate("tarray", [args[elemIndex]], [consts[elemIndex]], spelling);
         }
         if (kind is "string" or "u16string" or "string_view")
             return new TTemplate(kind, [], [], kind switch { "string" => "std::string", "u16string" => "std::u16string", _ => "std::string_view" });
@@ -339,6 +350,7 @@ sealed class TypeResolver(ModelRegistry registry)
             "optional" => $"std::optional<{A(0)}>",
             "vector" => $"std::vector<{A(0)}>",
             "function" when args[0] is TFnPtr f => $"std::function<{f.Signature}>",
+            "tuple" => $"std::tuple<{string.Join(", ", args.Select((_, i) => A(i)))}>",
             _ => full,
         };
     }

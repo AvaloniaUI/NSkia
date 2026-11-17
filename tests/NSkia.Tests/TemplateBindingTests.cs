@@ -150,3 +150,62 @@ public class AsyncReadbackTests
         Assert.Equal(new byte[] { 0, 0, 255, 255 }, pixel);
     }
 }
+
+public class TupleAndContainerTests
+{
+    [Fact]
+    public void Codec_get_image_returns_a_tuple()
+    {
+        using var data = SkData.FromSpan(File.ReadAllBytes(TestAssets.Fixture("quadrants.png")));
+        using var codec = SkCodec.MakeFromData(data) ?? throw new InvalidOperationException("no codec");
+        var (image, result) = codec.GetImage();
+        using (image)
+        {
+            Assert.Equal(SkCodec.Result.Success, result);
+            Assert.NotNull(image);
+            Assert.Equal(32, image.Width);
+        }
+    }
+
+    [Fact]
+    public void Subsampling_factors_return_a_tuple()
+    {
+        Assert.Equal((2, 2), SkYUVAInfo.SubsamplingFactors(SkYUVAInfo.Subsampling._420));
+        Assert.Equal((1, 1), SkYUVAInfo.SubsamplingFactors(SkYUVAInfo.Subsampling._444));
+    }
+
+    [Fact]
+    public void Code_unit_flags_fill_an_array()
+    {
+        using var unicode = NSkia.Unicode.SkUnicodes.ICU.Make() ?? throw new InvalidOperationException();
+        var text = Encoding.UTF8.GetBytes("ab c");
+        var chars = Array.ConvertAll(text, b => (sbyte)b);
+        Assert.True(unicode.ComputeCodeUnitFlags(ref chars[0], chars.Length, false, out var flags));
+        Assert.Equal(chars.Length + 1, flags.Length);
+        Assert.True(flags[2].HasFlag(NSkia.Unicode.SkUnicode.CodeUnitFlags.PartOfWhiteSpaceBreak));
+    }
+
+    [Fact]
+    public void Visitor_info_exposes_its_font()
+    {
+        using var fonts = FontCollection.Create();
+        fonts.SetDefaultFontManager(TestAssets.TestFonts, "DejaVu Sans");
+        using var style = new ParagraphStyle();
+        using var text = new TextStyle { FontSize = 20 };
+        text.SetFontFamilies(["DejaVu Sans"]);
+        style.SetTextStyle(text);
+        using var unicode = NSkia.Unicode.SkUnicodes.ICU.Make() ?? throw new InvalidOperationException();
+        using var builder = ParagraphBuilder.Make(style, fonts, unicode) ?? throw new InvalidOperationException();
+        builder.AddText("visit");
+        using var paragraph = builder.Build() ?? throw new InvalidOperationException();
+        paragraph.Layout(500);
+        var sizes = new List<float>();
+        paragraph.Visit(sizes, (list, line, info) =>
+        {
+            if (info == 0) return;
+            using var v = NSkia.Paragraph.Paragraph.VisitorInfo.Borrow(info, null)!;
+            list.Add(v.Font.Size);
+        });
+        Assert.Contains(20f, sizes);
+    }
+}

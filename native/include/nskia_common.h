@@ -97,6 +97,12 @@ inline nskia_vector* make_vector(const std::vector<T>& v) noexcept {
     return r;
 }
 
+// A heap copy of any contiguous container of blittable elements (skia_private::TArray).
+template <typename C, typename T = std::remove_cv_t<std::remove_pointer_t<decltype(std::declval<const C&>().data())>>>
+inline nskia_vector* make_vector(const C& v) noexcept {
+    return make_vector(std::vector<T>(v.data(), v.data() + v.size()));
+}
+
 // A list of strings (SkString or std::string) as one heap block: an nskia_vector of {data, length} entries, followed by
 // the UTF-8 bytes they point to. C# decodes it, then calls nskia_vector_free.
 struct string_ref {

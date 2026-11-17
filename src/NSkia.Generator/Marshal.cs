@@ -366,12 +366,12 @@ static class Marshal
         var cst = ptr.ConstElem ? "const " : "";
         switch (elem)
         {
-            case TTemplate { Kind: "vector" } vt when !ptr.ConstElem && IsElementBlittable(vt.Arg0):
+            case TTemplate { Kind: "vector" or "tarray" } vt when !ptr.ConstElem && IsElementBlittable(vt.Arg0):
             {
-                // std::vector<T>* results: filled in a local vector, returned as an array.
+                // std::vector<T>* and TArray<T>* results: filled in a local container, returned as an array.
                 var cs = CsElem(vt.Arg0);
                 plan.CParams.Add(("nskia_vector**", c));
-                plan.CppPre.Add($"std::vector<{vt.Arg0.Cpp}> __v{plan.Index};");
+                plan.CppPre.Add($"{(vt.Kind == "vector" ? $"std::vector<{vt.Arg0.Cpp}>" : vt.Cpp)} __v{plan.Index};");
                 plan.CppArg = $"&__v{plan.Index}";
                 plan.CppPost.Add($"if ({c}) *{c} = nskia::make_vector(__v{plan.Index});");
                 plan.RawParams.Add(("nint*", name));
@@ -918,6 +918,16 @@ static class Marshal
                 RequireBound(cls);
                 ObjectPointerReturn(plan, cls, ownership, owner, isStatic, deref: false);
                 return plan;
+            case TPtr { Elem: TPrim { IsChar: true }, ConstElem: false }:
+                // A writable char buffer (SkString::data, RunBuffer::utf8text): its address.
+                plan.CRet = "char*";
+                plan.CppBody = call => $"return {call};";
+                plan.RawRet = "nint";
+                plan.PubType = "nint";
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = "__r";
+                plan.IsCheapForProperty = true;
+                return plan;
             case TPtr { Elem: TPrim { IsChar: true }, ConstElem: true }:
                 plan.CRet = "const char*";
                 plan.CppBody = call => $"return {call};";
@@ -960,7 +970,7 @@ static class Marshal
             case TTemplate t:
                 TemplateReturn(plan, t, ownership, owner, isStatic);
                 return plan;
-            case TLRef { Elem: TTemplate t, ConstElem: true } when t.Kind is "string" or "vector" or "sk_sp" or "u16string" or "optional":
+            case TLRef { Elem: TTemplate t, ConstElem: true } when t.Kind is "string" or "vector" or "sk_sp" or "u16string" or "optional" or "tarray":
                 TemplateReturn(plan, t, ownership, owner, isStatic);
                 return plan;
             case TStdArray arr when IsElementBlittable(arr.Elem):
@@ -1165,7 +1175,50 @@ static class Marshal
                 plan.CsReturn = $"{Rt}.NativeString.FromUtf8(__r, __len)";
                 plan.Alloc = "string";
                 return;
-            case "vector" or "span" when t.Arg0 is TClass { Class.CppName: "SkString" } or TTemplate { Kind: "string" }:
+            case "tuple":
+            {
+                // std::tuple<A, B, ...>: each element through an out pointer, a C# value tuple.
+                var names = new List<string>();
+                var elems = new List<(string Cs, string Pre, string Out, string Read)>();
+                for (var i = 0; i < t.Args.Count; i++)
+                {
+                    var a = t.Args[i];
+                    var o = $"__tr{i}";
+                    switch (a)
+                    {
+                        case TTemplate { Kind: "sk_sp", Arg0: TClass { Class: { IsRefCounted: true } sc } }:
+                            RequireBound(sc);
+                            plan.COutParams.Add(($"{sc.CppName}**", o));
+                            plan.RawOutParams.Add(("nint*", o));
+                            elems.Add((sc.CsFullName + "?", $"nint {o};", $"&{o}", sc.Kind == ClassKind.Interned ? $"{sc.CsFullName}.Intern({o})" : $"{sc.CsFullName}.Adopt({o})"));
+                            names.Add($"*{o} = const_cast<{sc.CppName}*>(std::get<{i}>(__t).release());");
+                            break;
+                        case TPrim { IsBool: true }:
+                            plan.COutParams.Add(("uint8_t*", o));
+                            plan.RawOutParams.Add(("byte*", o));
+                            elems.Add(("bool", $"byte {o};", $"&{o}", $"{o} != 0"));
+                            names.Add($"*{o} = std::get<{i}>(__t) ? 1 : 0;");
+                            break;
+                        case var e when IsElementBlittable(e):
+                            plan.COutParams.Add(($"{CElem(e)}*", o));
+                            plan.RawOutParams.Add(($"{CsElem(e)}*", o));
+                            elems.Add((CsElem(e), $"{CsElem(e)} {o};", $"&{o}", o));
+                            names.Add($"*{o} = std::get<{i}>(__t);");
+                            break;
+                        default:
+                            throw new UnsupportedException("tuple element " + a.Cpp);
+                    }
+                }
+                plan.CppBody = call => $"auto __t = {call}; {string.Join(" ", names)}";
+                plan.PubType = "(" + string.Join(", ", elems.Select(e => e.Cs)) + ")";
+                foreach (var e in elems) plan.CsPre.Add(e.Pre);
+                plan.RawOutArgs.AddRange(elems.Select(e => e.Out));
+                plan.CsCall = call => call + ";";
+                plan.CsReturn = "(" + string.Join(", ", elems.Select(e => e.Read)) + ")";
+                plan.Alloc = t.Args.Any(a => a is TTemplate) ? "wrapper" : "none";
+                return;
+            }
+            case "vector" or "span" or "tarray" when t.Arg0 is TClass { Class.CppName: "SkString" } or TTemplate { Kind: "string" }:
                 plan.CRet = "nskia_vector*";
                 plan.CppBody = call => $"return nskia::make_string_list({call});";
                 plan.RawRet = "nint";

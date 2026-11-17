@@ -1328,8 +1328,8 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             return;
         }
         if (type is TTemplate { Kind: "unique_ptr" or "function" }) throw new UnsupportedException($"{((TTemplate)type).Kind} field");
-        if (type is TLRef) throw new UnsupportedException("reference field");
-        if (type is TPtr { Elem: TPrim { IsChar: true } }) throw new UnsupportedException("const char* field (the pointer would dangle)");
+        // A reference cannot be reseated, and a stored const char* would dangle: these fields only get a getter.
+        var getterOnly = type is TLRef || type is TPtr { Elem: TPrim { IsChar: true } };
 
         var name = CsName(m);
         var ret = Marshal.Return(type, "borrowed", owner, false);
@@ -1347,8 +1347,17 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         gcs.Kind = CsMethodKind.Getter;
         gcs.PropertyName = name;
         gcs.Name = "get_" + name;
-        if (isConst || ret.PubType.StartsWith("ref ", StringComparison.Ordinal)) return;
-        var plan = Marshal.Param(type, "value", 0, null, null);
+        if (isConst || getterOnly || ret.PubType.StartsWith("ref ", StringComparison.Ordinal)) return;
+        ParamPlan plan;
+        try
+        {
+            plan = Marshal.Param(type, "value", 0, null, null);
+        }
+        catch (UnsupportedException)
+        {
+            // A field whose type can be read but not passed in (TArray<SkString>) is read-only.
+            return;
+        }
         if (fieldEnum != null) AsEnum(plan, fieldEnum);
         if (plan.IsCString) throw new UnsupportedException("const char* field");
         var setter = MakeFieldThunk(m, new ReturnPlan(), "_set_" + f.Name, call: null, isGetter: false, plan);
