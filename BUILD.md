@@ -184,7 +184,9 @@ WebAssembly apps must keep `WasmEnableExceptionHandling` at its default (`true`)
   `vkGetInstanceProcAddr` and `vkGetDeviceProcAddr`. Then use `GrDirectContexts.MakeVulkan` or
   `ContextFactory.MakeVulkan`. Set `DeviceFeatures` (or `DeviceFeatures2`) to the features the device
   was created with: Skia uses only enabled features. Without `dualSrcBlend`, Graphite draws LCD text by
-  reading the render target, which drops ink at glyph edges on GPUs that shade in parallel.
+  reading the render target, which drops ink at glyph edges on GPUs that shade in parallel. Set
+  `VkExtensions` to a `VulkanExtensions` initialized with the enabled instance and device extensions;
+  Skia identifies the driver through `VK_KHR_driver_properties` to apply its driver workarounds.
 - Ganesh Metal and Graphite Metal: `GrDirectContexts.MakeMetal(device, queue)` or
   `ContextFactory.MakeMetal(device, queue, options)`, with an `id<MTLDevice>` and an
   `id<MTLCommandQueue>` as `nint`. Wrap an `id<MTLTexture>` with `GrBackendRenderTargets.MakeMtl`,

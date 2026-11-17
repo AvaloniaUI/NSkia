@@ -15,6 +15,9 @@ public sealed unsafe class HeadlessVulkan : IDisposable
 
     public VulkanBackendContext BackendContext { get; }
 
+    /// <summary><c>vkGetInstanceProcAddr</c> and <c>vkGetDeviceProcAddr</c>.</summary>
+    public (nint Instance, nint Device) ProcAddr { get; private init; }
+
     HeadlessVulkan(Vk vk, Instance instance, Device device, nint library, VulkanBackendContext backend)
     {
         _vk = vk;
@@ -71,7 +74,7 @@ public sealed unsafe class HeadlessVulkan : IDisposable
             *enabled = features;
             backend.DeviceFeatures = (nint)enabled;
             reason = "";
-            return new HeadlessVulkan(vk, instance, device, library, backend);
+            return new HeadlessVulkan(vk, instance, device, library, backend) { ProcAddr = (getInstanceProcAddr, getDeviceProcAddr) };
         }
         catch (Exception e) when (e is DllNotFoundException or FileNotFoundException)
         {

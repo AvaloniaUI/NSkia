@@ -913,14 +913,14 @@ static class Marshal
     }
 
     /// <summary>A (const char* array[], count) pair: a span of strings, copied to NUL-terminated UTF-8 for the call.</summary>
-    public static ParamPlan CStringArrayPair(string cppName, int index, TPrim countType)
+    public static ParamPlan CStringArrayPair(string cppName, int index, TPrim countType, bool countFirst = false)
     {
         var name = Naming.Param(cppName, index);
         var c = "p" + index;
         var plan = new ParamPlan { Name = name, Index = index };
         plan.CParams.Add(("const char**", c));
         plan.CParams.Add(("size_t", c + "_n"));
-        plan.CppArg = $"{c}, static_cast<{countType.Cpp}>({c}_n)";
+        plan.CppArg = countFirst ? $"static_cast<{countType.Cpp}>({c}_n), {c}" : $"{c}, static_cast<{countType.Cpp}>({c}_n)";
         plan.RawParams.Add(("byte**", name));
         plan.RawParams.Add(("nuint", name + "Length"));
         plan.PubType = "global::System.ReadOnlySpan<string>";

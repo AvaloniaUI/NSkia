@@ -344,6 +344,20 @@ public class GpuResourceTests
     }
 
     [Fact]
+    public unsafe void Vulkan_extensions_keep_the_supported_requested_ones()
+    {
+        var vulkan = Backends.Vulkan;
+        var backend = vulkan.BackendContext;
+        using var extensions = new NSkia.Gpu.Vulkan.VulkanExtensions();
+        extensions.Init(vulkan.ProcAddr, static (procs, name, instance, device) => device != 0
+                ? ((delegate* unmanaged<nint, nint, nint>)procs.Device)(device, name)
+                : ((delegate* unmanaged<nint, nint, nint>)procs.Instance)(instance, name),
+            backend.Instance, backend.PhysicalDevice, [], ["VK_KHR_maintenance1", "VK_NSKIA_not_an_extension"]);
+        Assert.True(extensions.HasExtension("VK_KHR_maintenance1", 1));
+        Assert.False(extensions.HasExtension("VK_NSKIA_not_an_extension", 1));
+    }
+
+    [Fact]
     public void Graphite_cleanup_takes_time_spans()
     {
         var context = Backends.Graphite;

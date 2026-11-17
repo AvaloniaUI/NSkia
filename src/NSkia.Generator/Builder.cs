@@ -186,6 +186,16 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
                 ps.Add(hidden);
                 i++;
             }
+            else if (t is TPrim { IsBool: false, IsChar: false } countFirst && i + 1 < fn.Parameters.Count
+                     && _types.Resolve(fn.Parameters[i + 1].Type).Type is TPtr { Elem: TPtr { Elem: TPrim { IsChar: true }, ConstElem: true } } strArray
+                     && (i + 2 >= fn.Parameters.Count || _types.Resolve(fn.Parameters[i + 2].Type).Type is not TPtr))
+            {
+                // (count, const char* const*): a span of strings, unless the count also sizes the next arrays.
+                ps.Add(Marshal.CStringArrayPair(fn.Parameters[i + 1].Name, i, countFirst, countFirst: true));
+                types.Add(strArray);
+                ps.Add(new ParamPlan { Name = "__count" + (i + 1), Index = i + 1, Hidden = true });
+                i++;
+            }
             else if (t is TPtr { Elem: TPtr { Elem: TPrim { IsChar: true }, ConstElem: true } } && i + 1 < fn.Parameters.Count
                      && _types.Resolve(fn.Parameters[i + 1].Type).Type is TPrim { IsBool: false, IsChar: false } strCount)
             {
