@@ -43,6 +43,7 @@
     "include/ports/SkFontConfigInterface.h": "defined(SK_FONTMGR_FCI_AVAILABLE)",
     "include/ports/SkFontMgr_FontConfigInterface.h": "defined(SK_FONTMGR_FCI_AVAILABLE)",
     "include/gpu/ganesh/gl/egl/*": "defined(SK_GL) && defined(__ANDROID__)",
+    "include/gpu/ganesh/gl/GrGLMakeWebGLInterface.h": "defined(SK_GL) && defined(__EMSCRIPTEN__)",
     "include/gpu/ganesh/gl/win/*": "defined(SK_GL) && defined(_WIN32)",
     "include/gpu/ganesh/gl/mac/*": "defined(SK_GL) && defined(NSKIA_MACOS)",
     "modules/skshaper/include/SkShaper_coretext.h": "defined(NSKIA_MACOS)",

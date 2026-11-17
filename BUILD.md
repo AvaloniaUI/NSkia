@@ -118,9 +118,18 @@ More examples are in `samples/`:
 - Setting a `const char*` field stores a native copy of the string that the wrapper keeps alive.
 - Implementing Skia interfaces in C#: derive from `ManagedPropertyObserver`, `ManagedLogger`,
   `ManagedMarkerObserver`, `ManagedResourceProvider`, `ManagedSkDrawable`, `ManagedSkStream`,
-  `ManagedSkStreamAsset` or `ManagedSkWStream`, override its methods and pass `Native` to Skia. A method
-  that is not overridden runs Skia's implementation, which `base.Method(...)` also calls. Dispose the
-  object when Skia no longer needs it. `SkManagedStream` and `SkManagedWStream` adapt a .NET `Stream`.
+  `ManagedSkStreamAsset`, `ManagedSkWStream`, `ManagedSkImageGenerator`, `ManagedSkCodec` or
+  `ManagedSkOpenTypeSVGDecoder`, override its methods and pass `Native` to Skia. A method that is not
+  overridden runs Skia's implementation, which `base.Method(...)` also calls. Dispose the object when
+  Skia no longer needs it. `SkManagedStream` and `SkManagedWStream` adapt a .NET `Stream`.
+- Process-wide callbacks without a context (`SkGraphics.SetImageGeneratorFromEncodedDataFactory`,
+  `SkTypeface.Register`, `SkCodecs.Decoder` and other function pointer fields) keep their delegate in a
+  static slot, one per binding site: setting it again replaces the delegate for every user of that site.
+- Graphite promise images: derive from `PromiseTextureSource` and call `SkImages.PromiseTextureFrom` or
+  `PromiseTextureFromYUVA`.
+- SVG attributes (`SkSVGNode.Fill`, `FillOpacity`, ...) are nullable: null is unspecified, which
+  inherits where the attribute inherits.
+- `GrGLInterface.Functions` has a setter per GL entry point that takes a C function pointer.
 - The raw thunks are public in `NSkia.Interop.Native`. They have no API compatibility promise.
 
 ### Zero allocation
@@ -144,16 +153,22 @@ Each platform's Skia archive has its own backends and font manager. Thunks for a
 compiled out (`headerGuards` in `bindings/modules.jsonc`); calling one throws
 `EntryPointNotFoundException`.
 
-| Platform | GPU | `SkFontMgr.Default` |
-|---|---|---|
-| Linux | GL, Vulkan, Graphite (Vulkan) | fontconfig |
-| Windows | GL, Vulkan, Graphite (Vulkan) | DirectWrite |
-| macOS | GL, Metal, Graphite (Metal) | CoreText |
-| Android | GLES, Vulkan, Graphite (Vulkan) | Android system fonts |
-| iOS, tvOS, Mac Catalyst | Metal, Graphite (Metal) | CoreText |
-| WebAssembly | WebGL 2 | none; create one with `SkFontMgr_New_Custom_Data` |
+| Platform | GPU | `SkFontMgr.Default` | Platform APIs |
+|---|---|---|---|
+| Linux | GL, Vulkan, Graphite (Vulkan) | fontconfig | FontConfigInterface and Android-config font managers |
+| Windows | GL (`GrGLInterfaces.MakeWin`), Direct3D 12, Vulkan, Graphite (Vulkan) | DirectWrite | DirectWrite font managers, WIC image generator, XPS documents |
+| macOS | GL (`MakeMac`), Metal, Graphite (Metal) | CoreText | CoreText font managers and typefaces, CoreGraphics image generator, CoreText shaper |
+| Android | GLES (`MakeEGL`), Vulkan, Graphite (Vulkan) | Android system fonts | Android-config and NDK font managers |
+| iOS, tvOS, Mac Catalyst | Metal, Graphite (Metal) | CoreText | CoreText font managers and typefaces, CoreGraphics image generator |
+| WebAssembly | WebGL 2 (`MakeWebGL`) | none; create one with `SkFontMgr_New_Custom_Data` | |
 
-`SkFontMgr.CreatePlatform()` makes a new instance of the platform's font manager.
+`SkFontMgr.CreatePlatform()` makes a new instance of the platform's font manager. Platform handles
+(`CTFontRef`, `IDWriteFactory*`, `ID3D12Device*`, `id<MTLDevice>`) are `nint`; Core Foundation and COM
+handles set on Skia structs are retained.
+
+The Android natives target API level 24. Skia's `AHardwareBuffer` interop needs API 26 and NDK image
+decoding API 30, so those are not in the Android archives. Direct3D 12 is delay-loaded: `libnskia.dll`
+loads where Direct3D 12 is missing.
 
 WebAssembly apps must keep `WasmEnableExceptionHandling` at its default (`true`).
 
@@ -227,6 +242,7 @@ The generator is controlled by these files:
 | `bindings/deny.jsonc` | Declarations that are not bound, and hand-written ones, each with a reason. |
 | `bindings/overrides.jsonc` | Renames, nullability, ownership, fast functions, mirror and interned types, property rules. |
 | `bindings/defines.*.rsp` | The preprocessor defines of the Linux Skia build (other targets use their archive's `defines.txt`). |
+| `bindings/sdk` | Declarations of the Apple and Windows SDK types that platform headers use, for parsing on Linux. The `apple` and `windows` modules parse with them and their platform's defines. |
 | `bindings/coverage-baseline.json` | The accepted number of bound declarations per module. |
 
 The generator rejects unknown keys and entries that match nothing. It writes a coverage report to

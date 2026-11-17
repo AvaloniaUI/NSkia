@@ -11,7 +11,6 @@
     "SkPDF::MakeDocument(SkWStream*)": "aborts without JPEG callbacks; pass SkPDF.JPEG.MetadataWithCallbacks()",
     "SkColor4f::unpremul": "only valid for premultiplied colors (SkPMColor4f)",
     "SkColor4f::FromPMColor": "only instantiated for premultiplied colors (SkPMColor4f)",
-    "GrGLInterfaces::MakeWebGL": "not in the Linux archives (WebGL only)",
     "SkUnicode::extractBidi": "declared in SkUnicode.h, defined in no Skia library",
     "*::toYUVALocations": "SkYUVAInfo::YUVALocation is defined in Skia's src/ only",
     "SkYUVAInfo::GetYUVALocations": "SkYUVAInfo::YUVALocation is defined in Skia's src/ only",
