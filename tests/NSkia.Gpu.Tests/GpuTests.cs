@@ -12,6 +12,7 @@ public static class Backends
 {
     static readonly Lazy<(HeadlessGL? Gl, string Reason)> s_gl = new(() => (HeadlessGL.TryCreate(out var r), r));
     static readonly Lazy<(HeadlessVulkan? Vk, string Reason)> s_vk = new(() => (HeadlessVulkan.TryCreate(out var r), r));
+    static readonly Lazy<(HeadlessMetal? Mtl, string Reason)> s_mtl = new(() => (HeadlessMetal.TryCreate(out var r), r));
 
     static void Unavailable(string backend, string reason)
     {
@@ -40,6 +41,34 @@ public static class Backends
         }
     }
 
+    /// <summary>The Metal device and queue. Off macOS the Metal tests skip, also when CI=true.</summary>
+    public static HeadlessMetal Metal
+    {
+        get
+        {
+            var (mtl, reason) = s_mtl.Value;
+            if (!OperatingSystem.IsMacOS()) Assert.Skip(reason);
+            if (mtl == null) Unavailable("Metal", reason);
+            return mtl!;
+        }
+    }
+
+    static GrDirectContext? s_mtlGanesh;
+
+    public static GrDirectContext MetalGanesh => s_mtlGanesh ??= GrDirectContexts.MakeMetal(Metal.Device, Metal.Queue) ?? throw new InvalidOperationException("GrDirectContexts::MakeMetal failed");
+
+    static Context? s_mtlGraphite;
+
+    public static Context MetalGraphite
+    {
+        get
+        {
+            if (s_mtlGraphite != null) return s_mtlGraphite;
+            using var options = new ContextOptions();
+            return s_mtlGraphite = ContextFactory.MakeMetal(Metal.Device, Metal.Queue, options) ?? throw new InvalidOperationException("ContextFactory::MakeMetal failed");
+        }
+    }
+
     static GrDirectContext? s_vkGanesh;
 
     public static GrDirectContext VulkanGanesh => s_vkGanesh ??= GrDirectContexts.MakeVulkan(Vulkan.BackendContext) ?? throw new InvalidOperationException("GrDirectContexts::MakeVulkan failed");
@@ -62,6 +91,19 @@ public static class Backends
             s_vkGanesh.Dispose();
             s_vkGanesh = null;
         }
+        if (s_mtlGraphite != null)
+        {
+            using (var sync = new SubmitInfo(SyncToCpu.Yes)) s_mtlGraphite.Submit(sync);
+            s_mtlGraphite.Dispose();
+            s_mtlGraphite = null;
+        }
+        if (s_mtlGanesh != null)
+        {
+            s_mtlGanesh.FlushAndSubmit(GrSyncCpu.Yes);
+            s_mtlGanesh.Dispose();
+            s_mtlGanesh = null;
+        }
+        if (s_mtl.IsValueCreated) s_mtl.Value.Mtl?.Dispose();
         if (s_vk.IsValueCreated) s_vk.Value.Vk?.Dispose();
         if (s_gl.IsValueCreated && s_gl.Value.Gl is { } gl)
         {
@@ -129,10 +171,18 @@ public class GpuGoldenTests
 
     [Theory]
     [MemberData(nameof(Scenes.Names), MemberType = typeof(Scenes))]
-    public void Graphite_Vulkan_matches_raster_golden(string name)
+    public void Ganesh_Metal_matches_raster_golden(string name) => RunGanesh(Backends.MetalGanesh, Scenes.Get(name));
+
+    [Theory]
+    [MemberData(nameof(Scenes.Names), MemberType = typeof(Scenes))]
+    public void Graphite_Vulkan_matches_raster_golden(string name) => RunGraphite(Backends.Graphite, Scenes.Get(name));
+
+    [Theory]
+    [MemberData(nameof(Scenes.Names), MemberType = typeof(Scenes))]
+    public void Graphite_Metal_matches_raster_golden(string name) => RunGraphite(Backends.MetalGraphite, Scenes.Get(name));
+
+    static void RunGraphite(Context context, Scene scene)
     {
-        var scene = Scenes.Get(name);
-        var context = Backends.Graphite;
         using var recorder = context.MakeRecorder() ?? throw new InvalidOperationException("makeRecorder failed");
         var info = SkImageInfo.MakeN32Premul(scene.Width, scene.Height, SkColorSpace.SRGB);
         using var surface = SkSurfaces.RenderTarget(recorder, info) ?? throw new InvalidOperationException("RenderTarget failed");
@@ -151,6 +201,72 @@ public class GpuGoldenTests
                 using var image = SkImages.RasterFromPixmapCopy(new SkPixmap(readInfo, (nint)p, (nuint)(scene.Width * 4)))!;
                 Golden.AssertMatches("raster_" + scene.Name, image, Tolerance, Fraction);
             }
+        }
+    }
+}
+
+/// <summary>Surfaces on Metal textures that the application owns, as a windowing layer draws into its drawables.</summary>
+public class MetalTextureTests
+{
+    const int Size = 64;
+
+    static void AssertBlueSquare(SkSurface surface, Action submit)
+    {
+        using var paint = new SkPaint { Color = SkColor.FromRgb(0, 0, 255) };
+        surface.Canvas.Clear(SkColor.FromRgb(255, 255, 255));
+        surface.Canvas.DrawRect(new SkRect { Left = 16, Top = 16, Right = 48, Bottom = 48 }, paint);
+        submit();
+        var info = new SkImageInfo(Size, Size, SkColorType.RGBA_8888, SkAlphaType.Premul, SkColorSpace.SRGB);
+        var pixels = new byte[Size * Size * 4];
+        unsafe
+        {
+            fixed (byte* p = pixels) Assert.True(surface.ReadPixels(info, (nint)p, Size * 4, 0, 0));
+        }
+        Assert.Equal(new byte[] { 255, 255, 255, 255 }, pixels[..4]);
+        var center = (32 * Size + 32) * 4;
+        Assert.Equal(new byte[] { 0, 0, 255, 255 }, pixels[center..(center + 4)]);
+    }
+
+    [Fact]
+    public void Ganesh_wraps_a_Metal_texture_as_a_render_target()
+    {
+        var metal = Backends.Metal;
+        var context = Backends.MetalGanesh;
+        var texture = metal.NewRenderTexture(Size, Size);
+        Assert.NotEqual(0, texture);
+        try
+        {
+            using var target = GrBackendRenderTargets.MakeMtl(Size, Size, texture);
+            Assert.True(target.IsValid);
+            using var surface = SkSurfaces.WrapBackendRenderTarget(context, target, GrSurfaceOrigin.TopLeft, SkColorType.BGRA_8888, null, null)
+                ?? throw new InvalidOperationException("WrapBackendRenderTarget failed");
+            AssertBlueSquare(surface, () => context.FlushAndSubmit(surface, GrSyncCpu.Yes));
+        }
+        finally
+        {
+            HeadlessMetal.Release(texture);
+        }
+    }
+
+    [Fact]
+    public void Ganesh_wraps_a_Metal_texture_as_a_backend_texture()
+    {
+        var metal = Backends.Metal;
+        var context = Backends.MetalGanesh;
+        var texture = metal.NewRenderTexture(Size, Size);
+        try
+        {
+            using var backend = GrBackendTextures.MakeMtl(Size, Size, Mipmapped.No, texture);
+            Assert.True(backend.IsValid);
+            using var format = GrBackendFormats.MakeMtl(HeadlessMetal.PixelFormatBgra8Unorm);
+            Assert.True(format.IsValid);
+            using var surface = SkSurfaces.WrapBackendTexture(context, backend, GrSurfaceOrigin.TopLeft, 1, SkColorType.BGRA_8888, null, null)
+                ?? throw new InvalidOperationException("WrapBackendTexture failed");
+            AssertBlueSquare(surface, () => context.FlushAndSubmit(surface, GrSyncCpu.Yes));
+        }
+        finally
+        {
+            HeadlessMetal.Release(texture);
         }
     }
 }

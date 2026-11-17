@@ -205,4 +205,15 @@ public class InterningTests
         var t = SkFontMgr.Default.LegacyMakeTypeface((string?)null, new SkFontStyle());
         Assert.Same(SkTypeface.Default, t);
     }
+
+    [Fact]
+    public void Platform_font_manager_can_be_created_again()
+    {
+        using var fonts = SkFontMgr.CreatePlatform();
+        Assert.NotSame(SkFontMgr.Default, fonts);
+        Assert.NotEqual(0, fonts.CountFamilies());
+        Assert.Equal(SkFontMgr.Default.CountFamilies(), fonts.CountFamilies());
+        using var typeface = fonts.LegacyMakeTypeface((string?)null, new SkFontStyle());
+        Assert.NotNull(typeface);
+    }
 }

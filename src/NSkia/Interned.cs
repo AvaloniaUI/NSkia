@@ -27,6 +27,13 @@ public partial class SkFontMgr
             return Interlocked.CompareExchange(ref s_default, m, null) ?? m;
         }
     }
+
+    /// <summary>
+    /// A new instance of the platform's font manager (see <see cref="Default"/>). It scans the installed fonts again,
+    /// so it sees fonts installed after <see cref="Default"/> was created.
+    /// </summary>
+    public static SkFontMgr CreatePlatform()
+        => Intern(Interop.Native.Runtime.SkFontMgr_platform()) ?? throw new InvalidOperationException("The platform font manager could not be created");
 }
 
 public partial class SkTypeface

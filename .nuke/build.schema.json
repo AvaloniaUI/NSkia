@@ -138,6 +138,11 @@
           "type": "boolean",
           "description": "Build with the host compiler instead of the gcc-11 Ubuntu 20.04 image"
         },
+        "Revision": {
+          "type": "integer",
+          "description": "Patch part of the package version: the lock's 158.3.0 is packed as 158.3.<revision> (default 0)",
+          "format": "int32"
+        },
         "Rid": {
           "type": "string",
           "description": "Native target: linux-*, android-*, browser-wasm-emscripten-*, win-*, osx-*, ios, tvos or maccatalyst (default: host)"

@@ -135,10 +135,12 @@ compiled out (`headerGuards` in `bindings/modules.jsonc`); calling one throws
 |---|---|---|
 | Linux | GL, Vulkan, Graphite (Vulkan) | fontconfig |
 | Windows | GL, Vulkan, Graphite (Vulkan) | DirectWrite |
-| macOS | GL | CoreText |
+| macOS | GL, Metal, Graphite (Metal) | CoreText |
 | Android | GLES, Vulkan, Graphite (Vulkan) | Android system fonts |
-| iOS, tvOS, Mac Catalyst | none bound (Metal is not bound) | CoreText |
+| iOS, tvOS, Mac Catalyst | Metal, Graphite (Metal) | CoreText |
 | WebAssembly | WebGL 2 | none; create one with `SkFontMgr_New_Custom_Data` |
+
+`SkFontMgr.CreatePlatform()` makes a new instance of the platform's font manager.
 
 WebAssembly apps must keep `WasmEnableExceptionHandling` at its default (`true`).
 
@@ -149,6 +151,10 @@ WebAssembly apps must keep `WasmEnableExceptionHandling` at its default (`true`)
 - Ganesh Vulkan and Graphite Vulkan: `VulkanBackendContext.Create(...)` with
   `vkGetInstanceProcAddr` and `vkGetDeviceProcAddr`. Then use `GrDirectContexts.MakeVulkan` or
   `ContextFactory.MakeVulkan`.
+- Ganesh Metal and Graphite Metal: `GrDirectContexts.MakeMetal(device, queue)` or
+  `ContextFactory.MakeMetal(device, queue, options)`, with an `id<MTLDevice>` and an
+  `id<MTLCommandQueue>` as `nint`. Wrap an `id<MTLTexture>` with `GrBackendRenderTargets.MakeMtl`,
+  `GrBackendTextures.MakeMtl` or `BackendTextures.MakeMetal`. Skia retains these objects.
 - Objects that can hold GPU resources are not released on the finalizer thread. Their finalizers
   put them in `ReleaseQueue`. The queue is drained in `GrDirectContext.Flush`/`Submit`, in Graphite
   `Context.InsertRecording`/`Submit`, and by `ReleaseQueue.Drain()`. Call these on the thread that
