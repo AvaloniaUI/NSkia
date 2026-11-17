@@ -1,12 +1,12 @@
 {
-  "core": 3192,
-  "ganesh": 377,
-  "graphite": 224,
-  "paragraph": 352,
+  "core": 3412,
+  "ganesh": 400,
+  "graphite": 333,
+  "paragraph": 382,
   "resources": 36,
-  "shaper": 98,
-  "skottie": 164,
-  "svg": 650,
-  "unicode": 51,
-  "vulkan": 70
+  "shaper": 100,
+  "skottie": 184,
+  "svg": 681,
+  "unicode": 59,
+  "vulkan": 72
 }

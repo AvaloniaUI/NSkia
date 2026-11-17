@@ -108,6 +108,19 @@ More examples are in `samples/`:
 - Callbacks: a C function pointer gets an overload that takes `delegate* unmanaged<...>`. When the
   callback has a context argument, there is also an overload that takes a `TState` and a delegate.
   `std::function` parameters work the same way.
+- `std::optional<T>` is `T?`, `std::chrono` durations are `TimeSpan`, and `std::tuple` returns are value
+  tuples (`var (image, result) = codec.GetImage()`). Returned `std::vector`, `SkSpan` and `TArray` values
+  are arrays; `std::vector<T>*` and `TArray<T>*` result parameters are `out T[]`.
+- C unions (`skcms_Curve`) are structs whose members overlap. Members of an anonymous struct inside a
+  union are properties of the union.
+- Copy assignment is `CopyFrom` on value classes and `Assign` on other classes. `operator()` is
+  `Invoke`, unary `*` and `->` are `Get`, and `++` is `Next`.
+- Setting a `const char*` field stores a native copy of the string that the wrapper keeps alive.
+- Implementing Skia interfaces in C#: derive from `ManagedPropertyObserver`, `ManagedLogger`,
+  `ManagedMarkerObserver`, `ManagedResourceProvider`, `ManagedSkDrawable`, `ManagedSkStream`,
+  `ManagedSkStreamAsset` or `ManagedSkWStream`, override its methods and pass `Native` to Skia. A method
+  that is not overridden runs Skia's implementation, which `base.Method(...)` also calls. Dispose the
+  object when Skia no longer needs it. `SkManagedStream` and `SkManagedWStream` adapt a .NET `Stream`.
 - The raw thunks are public in `NSkia.Interop.Native`. They have no API compatibility promise.
 
 ### Zero allocation
