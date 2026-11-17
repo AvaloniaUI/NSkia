@@ -67,7 +67,8 @@
     "SkShapers::unicode": "Unicode"
   },
   "bindSpecializations": {
-    "SkColor4f": "SkColor4f"
+    "SkColor4f": "SkColor4f",
+    "skia::textlayout::TextRange": "TextRange"
   },
   "castEdges": [],
   // Methods that drain the deferred release queue first: they run on the thread that owns the GPU context.

@@ -205,6 +205,48 @@ public class GpuGoldenTests
     }
 }
 
+/// <summary>Resource cleanup with TimeSpan durations, and asynchronous readback through a callback.</summary>
+public class GpuResourceTests
+{
+    [Fact]
+    public void Ganesh_cleanup_takes_time_spans()
+    {
+        var context = Backends.GL.DirectContext;
+        context.PerformDeferredCleanup(TimeSpan.FromMilliseconds(5));
+        context.PurgeResourcesNotUsedInMs(TimeSpan.Zero);
+    }
+
+    [Fact]
+    public void Graphite_cleanup_takes_time_spans()
+    {
+        var context = Backends.Graphite;
+        context.PerformDeferredCleanup(TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(2));
+        context.PerformDeferredCleanup(TimeSpan.Zero);
+    }
+
+    [Fact]
+    public void Ganesh_async_readback_calls_back_after_submit()
+    {
+        var context = Backends.GL.DirectContext;
+        using var surface = SkSurfaces.RenderTarget(context, Budgeted.Yes, SkImageInfo.MakeN32Premul(16, 16)) ?? throw new InvalidOperationException();
+        surface.Canvas.Clear(SkColor.FromRgb(255, 0, 0));
+        var info = new SkImageInfo(16, 16, SkColorType.RGBA_8888, SkAlphaType.Premul, null);
+        byte[]? pixel = null;
+        surface.AsyncRescaleAndReadPixels(info, new SkIRect { Right = 16, Bottom = 16 }, SkImage.RescaleGamma.Src, SkImage.RescaleMode.Nearest, 0,
+            (_, result) =>
+            {
+                using (result)
+                {
+                    if (result == null) return;
+                    unsafe { pixel = new ReadOnlySpan<byte>((void*)result.Data(0), 4).ToArray(); }
+                }
+            });
+        context.Submit(GrSyncCpu.Yes);
+        context.CheckAsyncWorkCompletion();
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, pixel);
+    }
+}
+
 /// <summary>Surfaces on Metal textures that the application owns, as a windowing layer draws into its drawables.</summary>
 public class MetalTextureTests
 {

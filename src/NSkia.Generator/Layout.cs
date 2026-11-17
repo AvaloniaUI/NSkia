@@ -42,7 +42,7 @@ sealed class Layout
     /// <summary>The fields of a class; a specialization takes them from its template, as in CsEmitter.</summary>
     public static List<FieldModel> Fields(ClassModel cls, ModelRegistry registry) => cls.IsSpecialization
         ? cls.FieldSource!.Fields.Where(f => f.StorageQualifier != CppStorageQualifier.Static)
-            .Select(f => new FieldModel { Cpp = f, CsName = Naming.Field(f.Name), Type = new TypeResolver(registry).Resolve(f.Type).Type, IsConst = false }).ToList()
+            .Select(f => new FieldModel { Cpp = f, CsName = Naming.Field(f.Name), Type = new TypeResolver(registry) { TemplateArgs = TypeResolver.TemplateArgsOf(cls) }.Resolve(f.Type).Type, IsConst = false }).ToList()
         : cls.Fields;
 
     static (long Size, long Align)? PointerFree(CppType t) => t switch

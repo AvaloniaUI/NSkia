@@ -97,6 +97,36 @@ inline nskia_vector* make_vector(const std::vector<T>& v) noexcept {
     return r;
 }
 
+// A list of strings (SkString or std::string) as one heap block: an nskia_vector of {data, length} entries, followed by
+// the UTF-8 bytes they point to. C# decodes it, then calls nskia_vector_free.
+struct string_ref {
+    const char* data;
+    size_t length;
+};
+
+template <typename C>
+inline nskia_vector* make_string_list(const C& items) noexcept {
+    size_t count = 0, bytes = 0;
+    for (const auto& s : items) {
+        ++count;
+        bytes += s.size();
+    }
+    auto* r = static_cast<nskia_vector*>(std::malloc(sizeof(nskia_vector) + count * sizeof(string_ref) + bytes));
+    if (!r) return nullptr;
+    auto* refs = reinterpret_cast<string_ref*>(r + 1);
+    auto* text = reinterpret_cast<char*>(refs + count);
+    size_t i = 0;
+    for (const auto& s : items) {
+        if (s.size()) std::memcpy(text, s.data(), s.size());
+        refs[i++] = {text, s.size()};
+        text += s.size();
+    }
+    r->data = refs;
+    r->count = count;
+    r->element_size = sizeof(string_ref);
+    return r;
+}
+
 // A vector of strings (SkString or std::string) built from NUL-terminated UTF-8 strings.
 template <typename S>
 inline std::vector<S> string_vector(const char* const* items, size_t count) {
@@ -151,6 +181,43 @@ namespace nskia {
 template <typename R, typename... A>
 using fn_t = R(A...);
 
+// A callback argument as C# receives it: unique_ptr<T> and sk_sp<T> become T* that C# owns; others pass unchanged.
+template <typename A>
+struct cb_arg {
+    using type = A;
+    static A to(A a) { return static_cast<A>(a); }
+};
+template <typename T>
+struct cb_arg<std::unique_ptr<T>> {
+    using type = T*;
+    static T* to(std::unique_ptr<T> p) { return p.release(); }
+};
+template <typename T>
+struct cb_arg<sk_sp<T>> {
+    using type = T*;
+    static T* to(sk_sp<T> p) { return p.release(); }
+};
+
+// A C callback R(void* ctx, A...) whose arguments C# cannot take directly (unique_ptr, sk_sp). The thunk passes
+// invoke as the callback and a heap pair of the C# dispatcher and its context as the context. The callback runs once
+// (asynchronous results), so invoke frees the pair.
+template <typename F>
+struct c_trampoline;
+
+template <typename R, typename... A>
+struct c_trampoline<R(void*, A...)> {
+    using callback = R (*)(void*, typename cb_arg<A>::type...);
+    struct pair {
+        callback fn;
+        void* ctx;
+    };
+    static void* make_ctx(callback fn, void* ctx) { return fn ? new pair{fn, ctx} : nullptr; }
+    static R invoke(void* p, A... args) {
+        std::unique_ptr<pair> pr(static_cast<pair*>(p));
+        return pr->fn(pr->ctx, cb_arg<A>::to(std::forward<A>(args))...);
+    }
+};
+
 template <typename Sig>
 struct function_adapter;
 
@@ -159,7 +226,7 @@ struct function_adapter;
 // release(ctx), which frees the GCHandle.
 template <typename R, typename... A>
 struct function_adapter<std::function<R(A...)>> {
-    using callback = R (*)(void*, A...);
+    using callback = R (*)(void*, typename cb_arg<A>::type...);
     using release_fn = void (*)(void*);
 
     struct box {
@@ -181,7 +248,7 @@ struct function_adapter<std::function<R(A...)>> {
         auto b = std::make_shared<box>();
         b->ctx = ctx;
         b->release = release;
-        return [fn, b](A... args) -> R { return fn(b->ctx, std::forward<A>(args)...); };
+        return [fn, b](A... args) -> R { return fn(b->ctx, cb_arg<A>::to(std::forward<A>(args))...); };
     }
 };
 

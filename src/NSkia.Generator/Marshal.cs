@@ -38,6 +38,9 @@ sealed class ParamPlan
     /// <summary>The parameter is the count of a preceding span and has no C# parameter of its own.</summary>
     public bool Hidden { get; set; }
 
+    /// <summary>A C callback with owned arguments: the nskia::c_trampoline type that adapts it (its context is rewrapped).</summary>
+    public string? Trampoline { get; set; }
+
     /// <summary>The parameter is a const char* that gets a string overload and a raw byte* overload.</summary>
     public bool IsCString { get; set; }
 
@@ -218,6 +221,13 @@ static class Marshal
             case TTemplate t:
                 Template(plan, t, name, c);
                 break;
+            case TDuration d:
+                plan.CParams.Add(("int64_t", c));
+                plan.CppArg = $"{d.Cpp}({c})";
+                plan.RawParams.Add(("long", name));
+                plan.PubType = "global::System.TimeSpan";
+                plan.RawArgs.Add(d.FromTimeSpan(name));
+                break;
             case TUnsupported u:
                 throw new UnsupportedException(u.Reason);
             default:
@@ -356,6 +366,23 @@ static class Marshal
         var cst = ptr.ConstElem ? "const " : "";
         switch (elem)
         {
+            case TTemplate { Kind: "vector" } vt when !ptr.ConstElem && IsElementBlittable(vt.Arg0):
+            {
+                // std::vector<T>* results: filled in a local vector, returned as an array.
+                var cs = CsElem(vt.Arg0);
+                plan.CParams.Add(("nskia_vector**", c));
+                plan.CppPre.Add($"std::vector<{vt.Arg0.Cpp}> __v{plan.Index};");
+                plan.CppArg = $"&__v{plan.Index}";
+                plan.CppPost.Add($"if ({c}) *{c} = nskia::make_vector(__v{plan.Index});");
+                plan.RawParams.Add(("nint*", name));
+                plan.PubType = cs + "[]";
+                plan.PubModifier = "out";
+                plan.CsPre.Add($"nint __vr{plan.Index} = 0;");
+                plan.RawArgs.Add($"&__vr{plan.Index}");
+                plan.CsPost.Add($"{name} = {Rt}.NativeVector.Take<{cs}>(__vr{plan.Index});");
+                plan.Alloc = "array";
+                return;
+            }
             case TPrim { IsChar: true } when ptr.ConstElem:
                 plan.CParams.Add(("const char*", c));
                 plan.CppArg = c;
@@ -610,6 +637,34 @@ static class Marshal
                 plan.CsFixed.Add($"fixed (char* __p{plan.Index} = {name})");
                 plan.RawArgs.Add($"__p{plan.Index}");
                 plan.RawArgs.Add($"(nuint){name}.Length");
+                return;
+            case "optional" when t.Arg0 is TDuration d:
+                plan.CParams.Add(("const int64_t*", c));
+                plan.CppArg = $"{c} ? std::optional<{d.Cpp}>({d.Cpp}(*{c})) : std::nullopt";
+                plan.RawParams.Add(("long*", name));
+                plan.PubType = "global::System.TimeSpan?";
+                plan.CsPre.Add($"var __v{plan.Index} = {name} is {{ }} __d{plan.Index} ? {d.FromTimeSpan($"__d{plan.Index}")} : 0L;");
+                plan.RawArgs.Add($"{name}.HasValue ? &__v{plan.Index} : null");
+                plan.RawOmitArgs = ["null"];
+                return;
+            case "optional" when t.Arg0 is TPrim { IsBool: true }:
+                plan.CParams.Add(("int8_t", c));
+                plan.CppArg = $"{c} < 0 ? std::optional<bool>() : std::optional<bool>({c} != 0)";
+                plan.RawParams.Add(("sbyte", name));
+                plan.PubType = "bool?";
+                plan.RawArgs.Add($"{name} is {{ }} __b{plan.Index} ? (__b{plan.Index} ? (sbyte)1 : (sbyte)0) : (sbyte)-1");
+                plan.RawOmitArgs = ["-1"];
+                return;
+            case "optional" when t.Arg0 is TClass { Class: { Kind: ClassKind.ValueClass or ClassKind.Owned, IsCopyable: true } oc }:
+                RequireBound(oc);
+                plan.CParams.Add(($"const {oc.CppName}*", c));
+                plan.CppArg = $"{c} ? std::optional<{oc.CppName}>(*{c}) : std::nullopt";
+                plan.RawParams.Add(("nint", name));
+                plan.PubType = oc.CsFullName + "?";
+                plan.RawArgs.Add(WrapperHandle(name, true));
+                plan.CsPost.Add($"global::System.GC.KeepAlive({name});");
+                plan.RawOmitArgs = ["0"];
+                plan.IsWrapper = true;
                 return;
             case "optional":
             {
@@ -905,7 +960,7 @@ static class Marshal
             case TTemplate t:
                 TemplateReturn(plan, t, ownership, owner, isStatic);
                 return plan;
-            case TLRef { Elem: TTemplate t, ConstElem: true } when t.Kind is "string" or "vector" or "sk_sp" or "u16string":
+            case TLRef { Elem: TTemplate t, ConstElem: true } when t.Kind is "string" or "vector" or "sk_sp" or "u16string" or "optional":
                 TemplateReturn(plan, t, ownership, owner, isStatic);
                 return plan;
             case TStdArray arr when IsElementBlittable(arr.Elem):
@@ -1110,6 +1165,28 @@ static class Marshal
                 plan.CsReturn = $"{Rt}.NativeString.FromUtf8(__r, __len)";
                 plan.Alloc = "string";
                 return;
+            case "vector" or "span" when t.Arg0 is TClass { Class.CppName: "SkString" } or TTemplate { Kind: "string" }:
+                plan.CRet = "nskia_vector*";
+                plan.CppBody = call => $"return nskia::make_string_list({call});";
+                plan.RawRet = "nint";
+                plan.PubType = "string[]";
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = $"{Rt}.NativeVector.TakeStrings(__r)";
+                plan.Alloc = "array";
+                return;
+            case "vector" when t.Arg0 is TTemplate { Kind: "sk_sp", Arg0: TClass { Class: { IsRefCounted: true } ec } }:
+            {
+                RequireBound(ec);
+                plan.CRet = "nskia_vector*";
+                plan.CppBody = call => $"const auto& __v = {call}; std::vector<{ec.CppName}*> __p; __p.reserve(__v.size()); for (const auto& __s : __v) __p.push_back(const_cast<{ec.CppName}*>(nskia::release(__s))); return nskia::make_vector(__p);";
+                plan.RawRet = "nint";
+                plan.PubType = ec.CsFullName + "[]";
+                plan.CsCall = call => $"var __r = {call};";
+                var wrap = ec.Kind == ClassKind.Interned ? "Intern" : "Adopt";
+                plan.CsReturn = $"{Rt}.NativeVector.TakeWrappers(__r, static h => {ec.CsFullName}.{wrap}(h))";
+                plan.Alloc = "array";
+                return;
+            }
             case "vector":
             {
                 var elem = t.Arg0;
@@ -1175,6 +1252,15 @@ static class Marshal
                 plan.OwningWrapper = true;
                 plan.IsValueCopy = false;
                 plan.Alloc = "wrapper";
+                return;
+            case "optional" when t.Arg0 is TPrim { IsBool: true }:
+                plan.CRet = "int8_t";
+                plan.CppBody = call => $"auto __o = {call}; return __o ? (*__o ? 1 : 0) : -1;";
+                plan.RawRet = "sbyte";
+                plan.PubType = "bool?";
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = "__r < 0 ? null : __r != 0";
+                plan.IsCheapForProperty = true;
                 return;
             case "optional":
             {

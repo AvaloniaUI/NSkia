@@ -329,6 +329,14 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
         return true;
     }
 
+    /// <summary>A field type of a bound specialization's template, with its template parameter replaced by the argument.</summary>
+    static CppType Substitute(CppType t, ClassModel spec)
+    {
+        var inner = t is CppQualifiedType q ? q.ElementType : t;
+        var name = inner switch { CppTemplateParameterType tp => tp.Name, CppUnexposedType u => u.Name.Trim(), _ => null };
+        return name != null && TypeResolver.TemplateArgsOf(spec) is { } args && args.TryGetValue(name, out var arg) ? arg : t;
+    }
+
     /// <summary>A field type that a C# struct can mirror: fundamental, enum, blittable struct, fixed array or union of those.</summary>
     bool IsBlittableFieldType(CppType t, int depth, bool allowPointers)
     {
@@ -338,7 +346,7 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
             {
                 case CppQualifiedType q: t = q.ElementType; continue;
                 case CppTypedef td:
-                    if (registry.FindClass(td.FullName) is { IsSpecialization: true } spec) { t = spec.Cpp; return spec.FieldSource != null && spec.FieldSource.Fields.All(f => IsBlittableFieldType(f.Type, depth + 1, allowPointers)); }
+                    if (registry.FindClass(td.FullName) is { IsSpecialization: true } spec) { t = spec.Cpp; return spec.FieldSource != null && spec.FieldSource.Fields.All(f => IsBlittableFieldType(Substitute(f.Type, spec), depth + 1, allowPointers)); }
                     t = td.ElementType; continue;
                 case CppArrayType a: t = a.ElementType; continue;
                 case CppPrimitiveType p: return p.Kind != CppPrimitiveKind.Void && TPrim.IsSupportedKind(p.Kind);
@@ -348,7 +356,7 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
                     if (c.ClassKind == CppClassKind.Union || c.IsAnonymous)
                         return InstanceFields(c).All(f => IsBlittableFieldType(f.Type, depth + 1, allowPointers));
                     if (registry.FindClass(c.FullName) is { IsSpecialization: true } sp)
-                        return sp.FieldSource!.Fields.All(f => IsBlittableFieldType(f.Type, depth + 1, allowPointers));
+                        return sp.FieldSource!.Fields.All(f => IsBlittableFieldType(Substitute(f.Type, sp), depth + 1, allowPointers));
                     if (c.TemplateKind == CppTemplateKind.TemplateSpecializedClass || c.FullName.StartsWith("std::", StringComparison.Ordinal)) return false;
                     var d = FindDefinition(c);
                     return d != null && depth < 20 && IsTriviallyCopyable(d, depth + 1) && InstanceFields(d).All(f => IsBlittableFieldType(f.Type, depth + 1, allowPointers));

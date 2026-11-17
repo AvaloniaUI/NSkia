@@ -50,8 +50,15 @@ static class Callbacks
         TPtr { Elem: TPrim { IsChar: true }, ConstElem: true } => "byte*",
         TPtr or TLRef or TRRef or TArray => "nint",
         TClass { Class.Kind: ClassKind.Blittable } c => c.Class.CsFullName,
+        TTemplate { Kind: "unique_ptr" or "sk_sp", Arg0: TClass { Class.IsBound: true } } => "nint",
         _ => throw new UnsupportedException("callback argument " + t.Cpp),
     };
+
+    /// <summary>The wrapper class of a unique_ptr or sk_sp argument, which the callback receives as an owned wrapper.</summary>
+    static ClassModel? Owned(TRef t) => t is TTemplate { Kind: "unique_ptr" or "sk_sp", Arg0: TClass { Class: var c } } ? c : null;
+
+    /// <summary>True when the native callback must go through nskia::cb_arg (an argument C# cannot take as is).</summary>
+    public static bool NeedsConversion(TRef t) => Owned(t) != null;
 
     /// <summary>C# type of a callback argument in the managed delegate.</summary>
     public static string PubType(TRef t) => t switch
@@ -59,11 +66,14 @@ static class Callbacks
         TPrim p when p.IsBool => "bool",
         TPrim p when p.IsSkColor => "global::NSkia.SkColor",
         TPtr { Elem: TPrim { IsChar: true }, ConstElem: true } => "nint",
+        _ when Owned(t) is { } c => c.CsFullName + "?",
         _ => RawType(t),
     };
 
     static string ToPub(TRef t, string expr) => t switch
     {
+        _ when Owned(t) is { Kind: ClassKind.Interned } c => $"{c.CsFullName}.Intern({expr})",
+        _ when Owned(t) is { } c => $"{c.CsFullName}.Adopt({expr})",
         TPrim p when p.IsBool => $"{expr} != 0",
         TPrim p when p.IsSkColor => $"new global::NSkia.SkColor({expr})",
         TPtr { Elem: TPrim { IsChar: true }, ConstElem: true } => $"(nint){expr}",
@@ -83,7 +93,7 @@ static class Callbacks
         try
         {
             RawType(t);
-            return t is not TTemplate;
+            return t is not TTemplate || NeedsConversion(t);
         }
         catch (UnsupportedException)
         {

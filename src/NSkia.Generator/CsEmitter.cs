@@ -300,7 +300,7 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
     {
         var i = Indent(level);
         var fields = c.IsSpecialization
-            ? c.FieldSource!.Fields.Where(f => f.StorageQualifier != CppStorageQualifier.Static).Select(f => new FieldModel { Cpp = f, CsName = Naming.Field(f.Name), Type = new TypeResolver(registry).Resolve(f.Type).Type, IsConst = false }).ToList()
+            ? c.FieldSource!.Fields.Where(f => f.StorageQualifier != CppStorageQualifier.Static).Select(f => new FieldModel { Cpp = f, CsName = Naming.Field(f.Name), Type = new TypeResolver(registry) { TemplateArgs = TypeResolver.TemplateArgsOf(c) }.Resolve(f.Type).Type, IsConst = false }).ToList()
             : c.Fields;
         var (explicitLayout, decls) = BlittableFields(c, fields);
         sb.AppendLine(explicitLayout

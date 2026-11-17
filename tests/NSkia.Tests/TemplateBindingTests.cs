@@ -1,0 +1,152 @@
+using System.Text;
+using NSkia.Paragraph;
+using NSkia.Svg;
+
+namespace NSkia.Tests;
+
+public class OptionalBindingTests
+{
+    [Fact]
+    public void Optional_bool_round_trips()
+    {
+        using var args = new SkFontArguments();
+        Assert.Null(args.SyntheticBold);
+        args.SetSyntheticBold(true);
+        Assert.True(args.SyntheticBold);
+        args.SetSyntheticOblique(false);
+        Assert.False(args.SyntheticOblique);
+        args.SetSyntheticBold(null);
+        Assert.Null(args.SyntheticBold);
+    }
+
+    [Fact]
+    public void Optional_svg_attributes_are_null_when_absent()
+    {
+        const string svg = "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='20' viewBox='0 0 10 5'><rect width='4' height='4'/></svg>";
+        using var stream = SkMemoryStream.MakeCopy(Encoding.UTF8.GetBytes(svg)) ?? throw new InvalidOperationException();
+        using var dom = SkSVGDOM.MakeFromStream(stream) ?? throw new InvalidOperationException();
+        var root = dom.Root ?? throw new InvalidOperationException();
+        Assert.Equal(new SkRect { Left = 0, Top = 0, Right = 10, Bottom = 5 }, root.ViewBox);
+
+        const string plain = "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='20'/>";
+        using var plainStream = SkMemoryStream.MakeCopy(Encoding.UTF8.GetBytes(plain)) ?? throw new InvalidOperationException();
+        using var plainDom = SkSVGDOM.MakeFromStream(plainStream) ?? throw new InvalidOperationException();
+        Assert.Null(plainDom.Root!.ViewBox);
+    }
+
+    [Fact]
+    public void Text_style_font_arguments_are_optional()
+    {
+        using var style = new TextStyle();
+        Assert.Null(style.GetFontArguments());
+        using var args = new SkFontArguments();
+        args.SetCollectionIndex(0);
+        style.SetFontArguments(args);
+        using (var set = style.GetFontArguments()) Assert.NotNull(set);
+        style.SetFontArguments(null);
+        Assert.Null(style.GetFontArguments());
+    }
+}
+
+public class TextRangeTests
+{
+    static NSkia.Paragraph.Paragraph Build(string text, out FontCollection fonts, out NSkia.Unicode.SkUnicode unicode)
+    {
+        fonts = FontCollection.Create();
+        fonts.SetDefaultFontManager(TestAssets.TestFonts, "DejaVu Sans");
+        using var style = new ParagraphStyle();
+        unicode = NSkia.Unicode.SkUnicodes.ICU.Make() ?? throw new InvalidOperationException();
+        using var builder = ParagraphBuilder.Make(style, fonts, unicode) ?? throw new InvalidOperationException();
+        builder.AddText(text);
+        var paragraph = builder.Build() ?? throw new InvalidOperationException();
+        paragraph.Layout(1000);
+        return paragraph;
+    }
+
+    [Fact]
+    public void Word_boundary_is_a_text_range()
+    {
+        using var paragraph = Build("hello brave world", out var fonts, out var unicode);
+        using (fonts)
+        using (unicode)
+        {
+            var word = paragraph.GetWordBoundary(8);
+            Assert.Equal((nuint)6, word.Start);
+            Assert.Equal((nuint)11, word.End);
+            var line = paragraph.GetActualTextRange(0, includeSpaces: true);
+            Assert.Equal((nuint)0, line.Start);
+            Assert.Equal((nuint)17, line.End);
+        }
+    }
+
+    [Fact]
+    public void Empty_range_constants_use_the_empty_index()
+    {
+        Assert.Equal(DartTypes.EMPTYINDEX, DartTypes.EMPTYRANGE.Start);
+        Assert.Equal(DartTypes.EMPTYRANGE, TextStyle.EMPTYTEXT);
+    }
+}
+
+public class VectorBindingTests
+{
+    [Fact]
+    public void Font_families_come_back_as_strings()
+    {
+        using var style = new TextStyle();
+        style.SetFontFamilies(["DejaVu Sans", "Noto Sans"]);
+        Assert.Equal(["DejaVu Sans", "Noto Sans"], style.GetFontFamilies());
+    }
+
+    [Fact]
+    public void Find_typefaces_returns_owned_wrappers()
+    {
+        using var fonts = FontCollection.Create();
+        fonts.SetDefaultFontManager(TestAssets.TestFonts, "DejaVu Sans");
+        var found = fonts.FindTypefaces(["DejaVu Sans"], SkFontStyle.Normal());
+        Assert.NotEmpty(found);
+        foreach (var t in found)
+        {
+            using var name = new SkString();
+            t.GetFamilyName(name);
+            Assert.Equal("DejaVu Sans", name.CStr());
+            t.Dispose();
+        }
+    }
+
+    [Fact]
+    public void Unicode_words_fill_an_array()
+    {
+        using var unicode = NSkia.Unicode.SkUnicodes.ICU.Make() ?? throw new InvalidOperationException();
+        const string text = "one two three";
+        Assert.True(unicode.GetWords(text, Encoding.UTF8.GetByteCount(text), "en", out var breaks));
+        Assert.Contains((nuint)4, breaks);
+        Assert.Contains((nuint)8, breaks);
+    }
+}
+
+public class AsyncReadbackTests
+{
+    [Fact]
+    public void Raster_surface_reads_back_through_the_callback()
+    {
+        using var surface = SkSurfaces.Raster(SkImageInfo.MakeN32Premul(8, 8)) ?? throw new InvalidOperationException();
+        surface.Canvas.Clear(SkColor.FromRgb(0, 0, 255));
+        var info = new SkImageInfo(4, 4, SkColorType.RGBA_8888, SkAlphaType.Premul, null);
+        byte[]? pixel = null;
+        var calls = 0;
+        surface.AsyncRescaleAndReadPixels(info, new SkIRect { Right = 8, Bottom = 8 }, SkImage.RescaleGamma.Src, SkImage.RescaleMode.Nearest, 0,
+            (_, result) =>
+            {
+                calls++;
+                using (result)
+                {
+                    Assert.NotNull(result);
+                    Assert.Equal(1, result.Count());
+                    Assert.Equal((nuint)16, result.RowBytes(0));
+                    unsafe { pixel = new ReadOnlySpan<byte>((void*)result.Data(0), 4).ToArray(); }
+                }
+            });
+        Assert.Equal(1, calls);
+        Assert.Equal(new byte[] { 0, 0, 255, 255 }, pixel);
+    }
+}

@@ -12,6 +12,7 @@
     "SkColor4f::unpremul": "only valid for premultiplied colors (SkPMColor4f)",
     "SkColor4f::FromPMColor": "only instantiated for premultiplied colors (SkPMColor4f)",
     "GrGLInterfaces::MakeWebGL": "not in the Linux archives (WebGL only)",
+    "SkUnicode::extractBidi": "declared in SkUnicode.h, defined in no Skia library",
 
     // Declared by the headers but not compiled into the Linux archives (-z defs finds these).
     "SkAvifDecoder::*": "AVIF is not in the Linux archives",

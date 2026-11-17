@@ -97,6 +97,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
 
     void BuildMember(MemberModel m)
     {
+        _types.TemplateArgs = TypeResolver.TemplateArgsOf(m.Owner as ClassModel);
         switch (m.Kind)
         {
             case MemberKind.Field:
@@ -338,6 +339,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         foreach (var a in nativeArgs.Select((t, i) => (t, i)).Where(x => x.i != ctxIndex).Append((ret, -1)))
             if (!(a.Item1 is TVoid && a.Item2 == -1) && !Callbacks.IsSupported(a.Item1))
                 throw new UnsupportedException("callback argument type " + a.Item1.Cpp);
+        if (Callbacks.NeedsConversion(ret)) throw new UnsupportedException("callback returning " + ret.Cpp);
         var key = $"{ret.Cpp}({string.Join(",", nativeArgs.Select(a => a.Cpp))})#{ctxIndex}#{oneShot}";
         if (CallbackSigs.TryGetValue(key, out var existing)) return existing;
         var sig = new CallbackSig { Id = Naming.Hash8(key), Ret = ret, NativeArgs = nativeArgs, CtxIndex = ctxIndex, OneShot = oneShot };
@@ -395,7 +397,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             _ => true,
         };
         if (!Spellable(fnType)) throw new UnsupportedException("callback with an unsupported type in its signature");
-        if (!Callbacks.IsSupported(fnType.Ret) && fnType.Ret is not TVoid || fnType.Params.Any(a => !Callbacks.IsSupported(a)))
+        if (!Callbacks.IsSupported(fnType.Ret) && fnType.Ret is not TVoid || Callbacks.NeedsConversion(fnType.Ret) || fnType.Params.Any(a => !Callbacks.IsSupported(a)))
         {
             // The signature has no C# unmanaged equivalent (for example an sk_sp return): pass the raw pointer.
             plan.CParams.Add(($"{fnType.Cpp}*", c));
@@ -408,6 +410,29 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         }
         var oneShot = (p.Name + " " + p.Type.GetDisplayName()).Contains("release", StringComparison.OrdinalIgnoreCase);
         var ctx = fnType.Params.Select((a, i) => (a, i)).Where(x => x.a is TPtr { Elem: TVoid }).Select(x => x.i).DefaultIfEmpty(-1).First();
+        if (fnType.Params.Any(Callbacks.NeedsConversion))
+        {
+            // Owned arguments (unique_ptr, sk_sp) go through a one-shot C++ trampoline that converts them to pointers.
+            if (ctx != 0 || fnType.Ret is not TVoid) throw new UnsupportedException("callback with owned arguments and no leading context");
+            var tramp = $"nskia::c_trampoline<{fnType.Cpp}>";
+            var tSig = Sig(fnType.Ret, fnType.Params.ToList(), 0, oneShot: true);
+            plan.CParams.Add(($"{tramp}::callback", c));
+            plan.CppArg = $"{c} ? &{tramp}::invoke : nullptr";
+            plan.Trampoline = tramp;
+            plan.RawParams.Add(("void*", name));
+            plan.PubParams = [("", tSig.UnmanagedType, name, null)];
+            plan.RawArgs.Add($"(void*){name}");
+            plan.RawOmitArgs = ["null"];
+            plan.Callback = tSig;
+            var tName = name.TrimStart('@');
+            var ttp = "T" + Naming.Pascal(tName) + "State";
+            plan.ConvenienceTypeParam = ttp;
+            plan.ConveniencePubParams = [("", ttp, tName + "State", null), ("", tSig.DelegateType(ttp), name, null)];
+            plan.ConvenienceCsPre.Add($"var __cb{index} = {Marshal.Rt}.{tSig.ClassName}.Create({tName}State, {name});");
+            plan.ConvenienceRawArgs = [$"{Marshal.Rt}.{tSig.ClassName}.DispatchPointer"];
+            plan.Alloc = "delegate";
+            return plan;
+        }
         var cbSig = ctx >= 0 ? Sig(fnType.Ret, fnType.Params.ToList(), ctx, oneShot) : null;
         var unmanaged = $"delegate* unmanaged<{string.Join(", ", fnType.Params.Select(Callbacks.RawType).Append(Callbacks.RawType(fnType.Ret)))}>";
         plan.CParams.Add(($"{fnType.Cpp}*", c));
@@ -453,6 +478,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
                 continue;
             }
             var ctxPlan = ps[ctx.Value];
+            if (cb.Trampoline != null) ctxPlan.CppArg = $"{cb.Trampoline}::make_ctx({cb.CParams[0].Name}, {ctxPlan.CppArg})";
             ctxPlan.IsCallbackContext = true;
             ctxPlan.ConvenienceRawArgs = [$"(void*)__cb{cb.Index}"];
             ctxPlan.ConveniencePubParams = [];
@@ -796,7 +822,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         var name = m.Kind == MemberKind.Constructor ? "new" : m.Fn?.Name ?? m.Field!.Name;
         if (name.StartsWith("operator", StringComparison.Ordinal) && OperatorNames.TryGetValue(name.Substring(8).Trim(), out var opName))
             name = "op_" + opName;
-        return scope.Length > 0 ? $"nskia_{scope}_{name}" : $"nskia_{Naming.CIdent(m.CppQualified.Replace(m.Fn!.Name, name))}";
+        return scope.Length > 0 ? $"nskia_{scope}_{name}" : $"nskia_{Naming.CIdent(m.CppQualified.Replace(m.Fn?.Name ?? m.Field!.Name, name))}";
     }
 
     bool IsOverloaded(MemberModel m)
@@ -953,7 +979,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             EmitInto(m, name, thunk, included, omitted, ret, useDefaults);
         if (ret.IsValueCopy && ret.Wrapper is { IsCopyAssignable: true } && m.Fn != null)
             EmitCopyInto(m, name, included, ret, arity, useDefaults);
-        if (ret.PubType.EndsWith("[]", StringComparison.Ordinal) && ret.CRet == "nskia_vector*")
+        if (ret.PubType.EndsWith("[]", StringComparison.Ordinal) && ret.CRet == "nskia_vector*" && ret.CsReturn!.Contains(".NativeVector.Take<", StringComparison.Ordinal))
             EmitSpanDestination(m, name, thunk, included, omitted, ret, utf8: false, isVector: true);
         if (ret.CRet == "nskia_string*")
         {
@@ -1406,7 +1432,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             m.CsMethods.Add(cs);
             return;
         }
-        if (m.Kind == MemberKind.Constant && m.Owner is StaticClassModel && type is TPrim or TEnum or TClass { Class.Kind: ClassKind.Blittable })
+        if (m.Kind == MemberKind.Constant && m.Owner is StaticClassModel or ClassModel && type is TPrim or TEnum or TClass { Class.Kind: ClassKind.Blittable })
         {
             var ret = Marshal.Return(type, "", m.Owner, true);
             var thunk = MakeThunk(m, [], ret, 0, overloadAware: false, suffix: "");
@@ -1414,6 +1440,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             thunk.Body.Add(ret.CppBody(m.CppCallee));
             var cs = Emit(m, name, thunk, [], [], ret, false, false);
             cs.Kind = CsMethodKind.StaticGetter;
+            cs.IsStatic = true;
             return;
         }
         if (m.Kind == MemberKind.StaticField && m.Owner is ClassModel owner && type is TPrim or TEnum or TClass { Class.Kind: ClassKind.Blittable })

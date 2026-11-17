@@ -258,6 +258,33 @@ public static unsafe class NativeVector
         }
     }
 
+    /// <summary>Decodes a returned list of strings (<c>nskia::make_string_list</c>) and frees it.</summary>
+    public static string[] TakeStrings(nint v)
+    {
+        if (v == 0) return [];
+        try
+        {
+            var d = (NativeVectorData*)v;
+            var refs = new ReadOnlySpan<(nint Data, nuint Length)>((void*)d->Data, checked((int)d->Count));
+            var result = new string[refs.Length];
+            for (var i = 0; i < refs.Length; i++) result[i] = NativeString.FromUtf8((byte*)refs[i].Data, refs[i].Length);
+            return result;
+        }
+        finally
+        {
+            Interop.Native.Runtime.vector_free(v);
+        }
+    }
+
+    /// <summary>Wraps returned handles, each holding one reference, and frees the vector.</summary>
+    public static T[] TakeWrappers<T>(nint v, Func<nint, T?> wrap) where T : class
+    {
+        var handles = Take<nint>(v);
+        var result = new T[handles.Length];
+        for (var i = 0; i < handles.Length; i++) result[i] = wrap(handles[i])!;
+        return result;
+    }
+
     /// <summary>Copies as much of a returned vector as fits into <paramref name="destination"/>, frees it, and returns the full count.</summary>
     public static int CopyTo<T>(nint v, Span<T> destination) where T : unmanaged
     {

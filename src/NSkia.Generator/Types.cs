@@ -130,6 +130,21 @@ sealed record TTemplate(string Kind, IReadOnlyList<TRef> Args, IReadOnlyList<boo
     public TRef Arg0 => Args[0];
 }
 
+/// <summary>std::chrono::duration with a period of <paramref name="Num"/>/<paramref name="Den"/> seconds: a TimeSpan in C#.</summary>
+sealed record TDuration(long Num, long Den) : TRef
+{
+    public override string Cpp => $"std::chrono::duration<int64_t, std::ratio<{Num}, {Den}>>";
+
+    /// <summary>C# expression converting the TimeSpan <paramref name="ts"/> to a count of periods.</summary>
+    public string FromTimeSpan(string ts)
+    {
+        var ticksPerPeriod = 10_000_000.0 * Num / Den;
+        return ticksPerPeriod >= 1 && ticksPerPeriod == Math.Floor(ticksPerPeriod)
+            ? $"{ts}.Ticks / {(long)ticksPerPeriod}L"
+            : $"checked({ts}.Ticks * {(long)(Den / (10_000_000.0 * Num))}L)";
+    }
+}
+
 sealed record TUnsupported(string Spelling, string Reason) : TRef { public override string Cpp => Spelling; }
 
 /// <summary>Turns CppAst types into <see cref="TRef"/>.</summary>
@@ -140,6 +155,20 @@ sealed class TypeResolver(ModelRegistry registry)
         "SkColor", "size_t", "ptrdiff_t", "intptr_t", "uintptr_t",
         "int8_t", "uint8_t", "int16_t", "uint16_t", "int32_t", "uint32_t", "int64_t", "uint64_t",
     ];
+
+    /// <summary>The template arguments of the bound specialization whose members are resolved (T of SkRange&lt;T&gt;).</summary>
+    public IReadOnlyDictionary<string, CppType>? TemplateArgs { get; set; }
+
+    /// <summary>Template parameter name to argument type for a bound specialization; null for other classes.</summary>
+    public static IReadOnlyDictionary<string, CppType>? TemplateArgsOf(ClassModel? cls)
+    {
+        if (cls is not { IsSpecialization: true, Cpp: { SpecializedTemplate: { } template } spec }) return null;
+        var map = new Dictionary<string, CppType>(StringComparer.Ordinal);
+        for (var i = 0; i < template.TemplateParameters.Count && i < spec.TemplateSpecializedArguments.Count; i++)
+            if (template.TemplateParameters[i] is CppTemplateParameterType tp && spec.TemplateSpecializedArguments[i].ArgAsType is { } arg)
+                map[tp.Name] = arg;
+        return map;
+    }
 
     public (TRef Type, bool Const) Resolve(CppType type) => Resolve(type, null);
 
@@ -196,6 +225,13 @@ sealed class TypeResolver(ModelRegistry registry)
                 var ps = f.Parameters.Select(p => Resolve(p.Type, null).Item1).ToList();
                 return (new TFnPtr(ret, ps, f.GetDisplayName()), false);
             }
+            case CppTemplateParameterType or CppUnexposedType when TemplateArgs != null && TemplateArgs.TryGetValue(type is CppTemplateParameterType tp ? tp.Name : ((CppUnexposedType)type).Name.Trim(), out var arg):
+            {
+                // Specialization arguments are canonical: SkRange<size_t> arrives as SkRange<unsigned long>.
+                if (Canonical(arg) is CppPrimitiveType { Kind: CppPrimitiveKind.UnsignedLong or CppPrimitiveKind.Long } lp)
+                    return (new TPrim(lp.Kind, lp.Kind == CppPrimitiveKind.UnsignedLong ? "size_t" : "ptrdiff_t"), false);
+                return Resolve(arg, typedefName);
+            }
             case CppUnexposedType u:
                 return ResolveUnexposed(u);
             case CppClass c:
@@ -250,12 +286,16 @@ sealed class TypeResolver(ModelRegistry registry)
         else if (full.StartsWith("std::basic_string<char16_t", StringComparison.Ordinal)) kind = "u16string";
         else if (full.StartsWith("std::basic_string_view<char,", StringComparison.Ordinal)) kind = "string_view";
         else if (full.StartsWith("std::array<", StringComparison.Ordinal)) kind = "array";
+        if (kind == null && System.Text.RegularExpressions.Regex.Match(full, @"^std::chrono::duration<[^,]+, std::ratio<(\d+), (\d+)>>$") is { Success: true } dm)
+            return new TDuration(long.Parse(dm.Groups[1].Value), long.Parse(dm.Groups[2].Value));
         if (kind == null)
             return new TUnsupported(full, $"template {full}");
 
         var args = new List<TRef>();
         var consts = new List<bool>();
-        foreach (var a in c.TemplateSpecializedArguments)
+        // unique_ptr<T, std::default_delete<T>>: the deleter is not part of the binding.
+        var specArgs = kind == "unique_ptr" ? c.TemplateSpecializedArguments.Take(1) : c.TemplateSpecializedArguments;
+        foreach (var a in specArgs)
         {
             if (a.ArgAsType != null)
             {
