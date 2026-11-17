@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace NSkia.Runtime;
@@ -286,5 +287,21 @@ public static class WrapperArray
         for (var i = 0; i < result.Length; i++)
             result[i] = borrow(data + (nint)(stride * (nuint)i), parent);
         return result;
+    }
+}
+
+/// <summary>Refs into blittable structs whose methods ran on a copy or on a pinned pointer.</summary>
+public static unsafe class StructRef
+{
+    /// <summary>
+    /// <paramref name="p"/> moved from <paramref name="self"/> onto <paramref name="owner"/> when it points into
+    /// <paramref name="self"/>; otherwise <paramref name="p"/> itself.
+    /// </summary>
+    public static ref TElem Rebase<TOwner, TElem>(ref TOwner owner, TOwner* self, TElem* p) where TOwner : unmanaged where TElem : unmanaged
+    {
+        var offset = (nint)((byte*)p - (byte*)self);
+        if (offset >= 0 && offset < sizeof(TOwner))
+            return ref Unsafe.As<byte, TElem>(ref Unsafe.AddByteOffset(ref Unsafe.As<TOwner, byte>(ref owner), offset));
+        return ref *p;
     }
 }

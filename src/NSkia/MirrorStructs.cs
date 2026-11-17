@@ -134,10 +134,15 @@ namespace NSkia
             ColorInfo = colorInfo;
         }
 
-        /// <summary>The 32-bit native color type of this platform (BGRA on Linux).</summary>
-        public const SkColorType N32ColorType = SkColorType.BGRA_8888;
+        static SkColorType s_n32;
 
-        /// <summary>Premultiplied N32 pixels without a color space (<c>SkImageInfo::MakeN32Premul</c>).</summary>
+        /// <summary>
+        /// The native 32-bit color type of the Skia build (<c>kN32_SkColorType</c>): BGRA_8888 on Linux and Windows,
+        /// RGBA_8888 on Android, Apple platforms and WebAssembly.
+        /// </summary>
+        public static SkColorType N32ColorType => s_n32 != SkColorType.Unknown ? s_n32 : s_n32 = MakeN32(1, 1, SkAlphaType.Premul).ColorType;
+
+        /// <summary>Premultiplied pixels of <see cref="N32ColorType"/> (<c>SkImageInfo::MakeN32Premul</c>).</summary>
         public static SkImageInfo MakeN32Premul(int width, int height, SkColorSpace? colorSpace = null) =>
             new(width, height, N32ColorType, SkAlphaType.Premul, colorSpace);
 

@@ -34,6 +34,9 @@ sealed class CsMethod
     public string? AllocAlternative { get; set; }
     public bool IsNew { get; set; }
     public bool ReadonlyStructMember { get; set; }
+
+    /// <summary>Returns a ref or span into the struct itself ([UnscopedRef]).</summary>
+    public bool UnscopedRef { get; set; }
     public string? PropertyName { get; set; }
     public bool Cacheable { get; set; }
     public ReturnPlan? Ret { get; set; }
@@ -168,6 +171,14 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
                 types.Add(spCount);
                 var hidden = new ParamPlan { Name = "__count" + (i + 1), Index = i + 1, Hidden = true };
                 ps.Add(hidden);
+                i++;
+            }
+            else if (t is TPtr { Elem: TPtr { Elem: TPrim { IsChar: true }, ConstElem: true } } && i + 1 < fn.Parameters.Count
+                     && _types.Resolve(fn.Parameters[i + 1].Type).Type is TPrim { IsBool: false, IsChar: false } strCount)
+            {
+                ps.Add(Marshal.CStringArrayPair(p.Name, i, strCount));
+                types.Add(strCount);
+                ps.Add(new ParamPlan { Name = "__count" + (i + 1), Index = i + 1, Hidden = true });
                 i++;
             }
             else
@@ -966,6 +977,31 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         return cs;
     }
 
+    /// <summary>
+    /// A blittable struct's method is called on a copy of the struct (const methods) or on a pinned pointer to it. A ref
+    /// or span it returns into that struct is moved onto the struct itself, so that it stays valid and GC-tracked.
+    /// </summary>
+    static string IntoSelf(MemberModel m, ThunkModel thunk, CsMethod cs, ReturnPlan ret)
+    {
+        if (m.Owner is not ClassModel { Kind: ClassKind.Blittable } owner || cs.IsStatic || thunk.RawParams.Count == 0 || thunk.RawParams[0].Name != "self"
+            || ret.RawRet is not { } raw || !raw.EndsWith('*'))
+            return ret.CsReturn!;
+        var elem = raw[..^1];
+        var self = m.IsConstMethod ? "&__self" : "__self";
+        var thisRef = m.IsConstMethod ? "ref global::System.Runtime.CompilerServices.Unsafe.AsRef(in this)" : "ref this";
+        var rebased = $"ref {Marshal.Rt}.StructRef.Rebase<{owner.CsFullName}, {elem}>({thisRef}, {self}, __r)";
+        if (ret.CsReturn == "ref *__r")
+        {
+            cs.UnscopedRef = true;
+            return rebased;
+        }
+        var span = ret.CsReturn!.StartsWith("new global::System.ReadOnlySpan<", StringComparison.Ordinal) ? "CreateReadOnlySpan"
+            : ret.CsReturn.StartsWith("new global::System.Span<", StringComparison.Ordinal) ? "CreateSpan" : null;
+        if (span == null || !ret.CsReturn.EndsWith("(__r, checked((int)__len))", StringComparison.Ordinal)) return ret.CsReturn;
+        cs.UnscopedRef = true;
+        return $"global::System.Runtime.InteropServices.MemoryMarshal.{span}({rebased}, checked((int)__len))";
+    }
+
     List<string> SelfArgs(MemberModel m, ThunkModel thunk, CsMethod cs, List<string> pre, List<string> fixeds, List<string> post)
     {
         var args = new List<string>();
@@ -1114,7 +1150,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             inner.Add(ret.CsCall(call));
             inner.AddRange(post);
             inner.AddRange(after);
-            if (ret.CsReturn != null) inner.Add($"return {ret.CsReturn};");
+            if (ret.CsReturn != null) inner.Add($"return {IntoSelf(m, thunk, cs, ret)};");
         }
         if (allFixed.Count > 0)
         {
@@ -1602,7 +1638,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             foreach (var f in cls.Fields.Where(f => f.IsPublic)) nestedNames.Add(f.CsName);
         var usedNames = methods.Select(c => c.Name).Concat(cls.Members.SelectMany(m => m.CsMethods).Where(c => c.PropertyName != null).Select(c => c.PropertyName!)).ToHashSet();
 
-        bool IsGetterShape(CsMethod c) => c.IsPrimary && !c.Name.StartsWith("__op_", StringComparison.Ordinal) && !c.ReturnType.StartsWith("ref ", StringComparison.Ordinal) && c.Params.Count == 0 && c.ReturnType != "void" && c.Ret is { IsCheapForProperty: true }
+        bool IsGetterShape(CsMethod c) => c.IsPrimary && !c.Name.StartsWith("__op_", StringComparison.Ordinal) && !c.ReturnType.StartsWith("ref ", StringComparison.Ordinal) && !c.UnscopedRef && c.Params.Count == 0 && c.ReturnType != "void" && c.Ret is { IsCheapForProperty: true }
                                           && (c.Member.IsConstMethod || config.ForceProperty.Contains(c.Member.CppQualified));
 
         foreach (var getter in methods.Where(IsGetterShape).ToList())

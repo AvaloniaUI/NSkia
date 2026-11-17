@@ -671,6 +671,25 @@ static class Marshal
         return plan;
     }
 
+    /// <summary>A (const char* array[], count) pair: a span of strings, copied to NUL-terminated UTF-8 for the call.</summary>
+    public static ParamPlan CStringArrayPair(string cppName, int index, TPrim countType)
+    {
+        var name = Naming.Param(cppName, index);
+        var c = "p" + index;
+        var plan = new ParamPlan { Name = name, Index = index };
+        plan.CParams.Add(("const char**", c));
+        plan.CParams.Add(("size_t", c + "_n"));
+        plan.CppArg = $"{c}, static_cast<{countType.Cpp}>({c}_n)";
+        plan.RawParams.Add(("byte**", name));
+        plan.RawParams.Add(("nuint", name + "Length"));
+        plan.PubType = "global::System.ReadOnlySpan<string>";
+        plan.CsPre.Add($"using var __sa{index} = new {Rt}.Utf8StringArray({name});");
+        plan.RawArgs.Add($"__sa{index}.Pointers");
+        plan.RawArgs.Add($"(nuint){name}.Length");
+        plan.Alloc = "string";
+        return plan;
+    }
+
     /// <summary>Marks a const char* (pointer, length) pair as a string parameter.</summary>
     public static ParamPlan StringPair(string cppName, int index)
     {
@@ -1135,11 +1154,12 @@ static class Marshal
                 plan.CppBody = call => $"auto __s = {call}; *__len = __s.size(); return const_cast<{CElem(elem)}*>(__s.data());";
                 plan.RawRet = $"{cs}*";
                 plan.RawOutParams.Add(("nuint*", "__len"));
-                plan.PubType = $"global::System.ReadOnlySpan<{cs}>";
+                var span = t.ArgConst[0] ? "global::System.ReadOnlySpan" : "global::System.Span";
+                plan.PubType = $"{span}<{cs}>";
                 plan.CsPre.Add("nuint __len;");
                 plan.RawOutArgs.Add("&__len");
                 plan.CsCall = call => $"var __r = {call};";
-                plan.CsReturn = $"new global::System.ReadOnlySpan<{cs}>(__r, checked((int)__len))";
+                plan.CsReturn = $"new {span}<{cs}>(__r, checked((int)__len))";
                 plan.IsCheapForProperty = true;
                 return;
             }

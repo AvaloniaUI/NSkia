@@ -558,6 +558,7 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
             return;
         }
         if (cs.Priority != 0) sb.AppendLine($"{i}[global::System.Runtime.CompilerServices.OverloadResolutionPriority({cs.Priority})]");
+        if (cs.UnscopedRef) sb.AppendLine($"{i}[global::System.Diagnostics.CodeAnalysis.UnscopedRef]");
         var mods = cs.Visibility + " " + (cs.IsStatic ? "static " : "") + (cs.IsNew ? "new " : "") + (cs.ReadonlyStructMember && !cs.IsStatic ? "readonly " : "");
         if (cs.Cacheable && cs.Params.Count == 0)
         {

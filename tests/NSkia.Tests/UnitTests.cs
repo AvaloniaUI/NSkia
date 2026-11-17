@@ -202,3 +202,68 @@ public class NamingTests
         Assert.True(typeof(SkImageFilter).IsSubclassOf(typeof(SkFlattenable)));
     }
 }
+
+public class StructSpanTests
+{
+    sealed class Holder
+    {
+        public SkRRect RRect;
+    }
+
+    [Fact]
+    public void Radii_of_a_struct_on_the_heap_stay_valid_after_a_collection()
+    {
+        var holder = new Holder();
+        ReadOnlySpan<SkPoint> radii = [new SkPoint { X = 1, Y = 2 }, new SkPoint { X = 3, Y = 4 }, new SkPoint { X = 5, Y = 6 }, new SkPoint { X = 7, Y = 8 }];
+        holder.RRect.SetRectRadii(new SkRect { Left = 0, Top = 0, Right = 100, Bottom = 100 }, radii);
+        var span = holder.RRect.Radii();
+        for (var i = 0; i < 3; i++) GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        Assert.Equal(4, span.Length);
+        Assert.Equal(new SkPoint { X = 7, Y = 8 }, span[3]);
+        holder.RRect.SetRectRadii(new SkRect { Left = 0, Top = 0, Right = 100, Bottom = 100 }, [default, default, default, new SkPoint { X = 9, Y = 9 }]);
+        Assert.Equal(new SkPoint { X = 9, Y = 9 }, span[3]);
+    }
+
+    [Fact]
+    public void AsScalars_refers_to_the_rect()
+    {
+        var rect = new SkRect { Left = 1, Top = 2, Right = 3, Bottom = 4 };
+        ref readonly var first = ref rect.AsScalars();
+        rect.Left = 10;
+        Assert.Equal(10, first);
+        Assert.Equal(4, System.Runtime.CompilerServices.Unsafe.Add(ref System.Runtime.CompilerServices.Unsafe.AsRef(in first), 3));
+    }
+}
+
+public class BindingShapeTests
+{
+    [Fact]
+    public void Bool_enums_use_one_for_true()
+    {
+        Assert.Equal(1, (byte)NSkia.Gpu.Mipmapped.Yes);
+        Assert.Equal(1, (byte)NSkia.Gpu.Budgeted.Yes);
+    }
+
+    [Fact]
+    public void N32_color_type_is_the_native_one()
+    {
+        Assert.Equal(SkImageInfo.MakeN32(4, 4, SkAlphaType.Premul).ColorType, SkImageInfo.N32ColorType);
+        Assert.Equal(SkImageInfo.N32ColorType, SkImageInfo.MakeN32Premul(4, 4).ColorType);
+    }
+
+    [Fact]
+    public void Writable_byte_span_writes_into_the_data()
+    {
+        using var data = SkData.MakeUninitialized(4)!;
+        data.WritableByteSpan().Fill(7);
+        Assert.Equal(new byte[] { 7, 7, 7, 7 }, data.ByteSpan.ToArray());
+    }
+
+    [Fact]
+    public void Character_fallback_takes_language_tags()
+    {
+        using var typeface = SkFontMgr.Default.MatchFamilyStyleCharacter((string?)null, SkFontStyle.Normal(), ["en-US", "de"], 'A');
+        Assert.NotNull(typeface);
+        Assert.NotEqual(0, typeface.UnicharToGlyph('A'));
+    }
+}

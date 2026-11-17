@@ -121,7 +121,7 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
             };
             var names = Naming.EnumMembers(e.Name, e.Items.Select(i => i.Name).ToList());
             for (var i = 0; i < e.Items.Count; i++)
-                model.Members.Add((e.Items[i].Name, names[i], e.Items[i].Value));
+                model.Members.Add((e.Items[i].Name, names[i], model.Underlying.Kind == CppPrimitiveKind.Bool && e.Items[i].Value != 0 ? 1 : e.Items[i].Value));
             model.IsFlags = e.Name.EndsWith("Flags", StringComparison.Ordinal) || config.FlagsEnums.Contains(e.FullName);
             if (config.Deny.TryMatch(e.FullName, null, out var reason))
             {
