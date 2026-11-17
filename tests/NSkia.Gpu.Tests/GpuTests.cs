@@ -289,6 +289,61 @@ public class GpuResourceTests
     }
 
     [Fact]
+    public unsafe void Graphite_lcd_text_matches_ganesh()
+    {
+        const int w = 400, h = 120;
+        using var face = SkFontMgr.Default.MakeFromData(SkData.MakeFromFileName(Path.Combine(AppContext.BaseDirectory, "Assets", "fonts", "DejaVuSans.ttf"))!)!;
+        void Draw(SkCanvas canvas)
+        {
+            canvas.Clear(SkColor.FromRgb(255, 255, 255));
+            using var paint = new SkPaint { Color = SkColor.FromRgb(0x5c, 0x5c, 0x5c), AntiAlias = true };
+            var y = 14.37f;
+            foreach (var size in new[] { 11f, 12f, 13f, 14f })
+            {
+                using var font = new SkFont(face, size) { Subpixel = true, Hinting = SkFontHinting.Full };
+                font.SetEdging(SkFont.Edging.SubpixelAntiAlias);
+                const string text = "check boxes, items, a drop-down list of options";
+                var glyphs = new ushort[text.Length];
+                font.TextToGlyphs(System.Text.Encoding.UTF8.GetBytes(text), SkTextEncoding.UTF8, glyphs);
+                var widths = new float[glyphs.Length];
+                font.GetWidths(glyphs, widths);
+                var pos = new SkPoint[glyphs.Length];
+                for (float x = 0, g = 0; g < glyphs.Length; x += widths[(int)g], g++)
+                    pos[(int)g] = new SkPoint { X = x };
+                using var blob = SkTextBlob.MakeFromPosGlyphs(glyphs, pos, font)!;
+                canvas.DrawTextBlob(blob, 3.3f, y, paint);
+                y += size + 3.41f;
+            }
+        }
+
+        var props = new SkSurfaceProps(0, SkPixelGeometry.RGB_H);
+        var info = new SkImageInfo(w, h, SkColorType.RGBA_8888, SkAlphaType.Premul, SkColorSpace.SRGB);
+        var ganesh = Backends.VulkanGanesh;
+        using var gs = SkSurfaces.RenderTarget(ganesh, Budgeted.No, info, 0, props)!;
+        Draw(gs.Canvas);
+        ganesh.FlushAndSubmit(gs, GrSyncCpu.Yes);
+        var expected = new byte[w * h * 4];
+        fixed (byte* p = expected) Assert.True(gs.ReadPixels(info, (nint)p, w * 4, 0, 0));
+
+        var graphite = Backends.Graphite;
+        using var recorder = graphite.MakeRecorder()!;
+        using var ts = SkSurfaces.RenderTarget(recorder, info, Mipmapped.No, props)!;
+        Draw(ts.Canvas);
+        using (var recording = recorder.Snap()!)
+        using (var insert = new InsertRecordingInfo { Recording = recording })
+            graphite.InsertRecording(insert);
+        var actual = new byte[w * h * 4];
+        Assert.True(graphite.ReadPixels(ts, info, actual, w * 4));
+
+        // Without dual-source blending, Graphite reads the destination and drops ink at glyph edges on some GPUs.
+        var missing = 0;
+        for (var i = 0; i < expected.Length; i += 4)
+            if (expected[i] + expected[i + 1] + expected[i + 2] < 510 && actual[i] + actual[i + 1] + actual[i + 2] > 705)
+                missing++;
+        Assert.Equal(0, missing);
+    }
+
+    [Fact]
     public void Graphite_cleanup_takes_time_spans()
     {
         var context = Backends.Graphite;

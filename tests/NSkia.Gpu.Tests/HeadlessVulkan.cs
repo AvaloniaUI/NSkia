@@ -66,6 +66,10 @@ public sealed unsafe class HeadlessVulkan : IDisposable
             var getDeviceProcAddr = NativeLibrary.GetExport(library, "vkGetDeviceProcAddr");
             var backend = VulkanBackendContext.Create(instance.Handle, physical.Handle, device.Handle, queue.Handle, queueIndex,
                 getInstanceProcAddr, getDeviceProcAddr, Vk.Version13);
+            // Skia uses only the features the device was created with; the copy lives as long as the process.
+            var enabled = (PhysicalDeviceFeatures*)System.Runtime.InteropServices.NativeMemory.Alloc((nuint)sizeof(PhysicalDeviceFeatures));
+            *enabled = features;
+            backend.DeviceFeatures = (nint)enabled;
             reason = "";
             return new HeadlessVulkan(vk, instance, device, library, backend);
         }
