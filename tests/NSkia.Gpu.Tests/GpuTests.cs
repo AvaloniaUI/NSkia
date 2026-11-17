@@ -237,6 +237,62 @@ public class GpuResourceTests
         Precompile.Pipelines(precompile, options, DrawTypeFlags.SimpleShape, [pass]);
     }
 
+    sealed class OneTexture(BackendTexture texture) : PromiseTextureSource
+    {
+        public int Fulfilled, TexturesReleased, ImagesReleased;
+
+        protected override BackendTexture? Fulfill(int plane)
+        {
+            Fulfilled++;
+            return texture;
+        }
+
+        protected override void TextureReleased(BackendTexture released) => TexturesReleased++;
+
+        protected override void ImageReleased() => ImagesReleased++;
+    }
+
+    [Fact]
+    public unsafe void Graphite_promise_image_fulfills_from_csharp()
+    {
+        var context = Backends.Graphite;
+        using var recorder = context.MakeRecorder() ?? throw new InvalidOperationException();
+        // VK_FORMAT_R8G8B8A8_UNORM, optimal tiling, sampled and transfer usage, exclusive sharing, color aspect.
+        using var vk = new VulkanTextureInfo(1, Mipmapped.No, 0, 37, 0, 0x7, 0, 1, new NSkia.Gpu.Vulkan.VulkanYcbcrConversionInfo());
+        using var info = TextureInfos.MakeVulkan(vk);
+        using var texture = recorder.CreateBackendTexture(new SkISize { Width = 8, Height = 8 }, info);
+        Assert.True(texture.IsValid);
+        var red = new uint[64];
+        Array.Fill(red, 0xFF0000FFu);
+        fixed (uint* p = red)
+        {
+            var pixmap = new SkPixmap(new SkImageInfo(8, 8, SkColorType.RGBA_8888, SkAlphaType.Premul, null), (nint)p, 32);
+            Assert.True(recorder.UpdateBackendTexture(texture, pixmap, 1));
+        }
+        var source = new OneTexture(texture);
+        using (var image = SkImages.PromiseTextureFrom(recorder, new SkISize { Width = 8, Height = 8 }, info,
+                   new SkColorInfo(SkColorType.RGBA_8888, SkAlphaType.Premul, null), Origin.TopLeft, NSkia.Gpu.Graphite.Volatile.No, source)
+               ?? throw new InvalidOperationException("PromiseTextureFrom failed"))
+        {
+            var target = SkImageInfo.MakeN32Premul(8, 8);
+            using var surface = SkSurfaces.RenderTarget(recorder, target) ?? throw new InvalidOperationException();
+            surface.Canvas.DrawImage(image, 0, 0);
+            using var recording = recorder.Snap() ?? throw new InvalidOperationException();
+            using var insert = new InsertRecordingInfo { Recording = recording };
+            context.InsertRecording(insert);
+            using (var sync = new SubmitInfo(SyncToCpu.Yes)) context.Submit(sync);
+            var readInfo = new SkImageInfo(8, 8, SkColorType.RGBA_8888, SkAlphaType.Premul, null);
+            var pixels = new byte[256];
+            Assert.True(context.ReadPixels(surface, readInfo, pixels, 32));
+            Assert.Equal(new byte[] { 255, 0, 0, 255 }, pixels[..4]);
+        }
+        Gc.Full();
+        using (var sync = new SubmitInfo(SyncToCpu.Yes)) context.Submit(sync);
+        Assert.Equal(1, source.Fulfilled);
+        Assert.Equal(1, source.ImagesReleased);
+        context.DeleteBackendTexture(texture);
+    }
+
     [Fact]
     public void Ganesh_async_readback_calls_back_after_submit()
     {

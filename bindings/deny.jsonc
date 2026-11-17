@@ -33,6 +33,8 @@
   // Declarations bound by hand-written code in native/manual and src/NSkia.
   "manual": {
     "SkRefCntBase": "runtime base class SkRefCntObject",
+    "SkImages::PromiseTextureFrom": "SkImages.PromiseTextureFrom(recorder, ..., PromiseTextureSource) in src/NSkia/PromiseTextures.cs",
+    "SkImages::PromiseTextureFromYUVA": "SkImages.PromiseTextureFromYUVA(recorder, ..., PromiseTextureSource) in src/NSkia/PromiseTextures.cs",
     "SkRefCnt": "runtime base class SkRefCntObject",
 
     // Mirror structs: trivial members are ported to C# (src/NSkia/MirrorStructs.cs).
