@@ -568,6 +568,26 @@ static class Marshal
                 var elem = t.Arg0;
                 var isConst = t.ArgConst[0] || t.Kind == "vector";
                 var cppT = t.Kind == "span" ? $"SkSpan<{(t.ArgConst[0] ? "const " : "")}{elem.Cpp}>" : $"std::vector<{elem.Cpp}>";
+                if (elem is TClass { Class: { Kind: ClassKind.Mirror } mc } && isConst)
+                {
+                    // Mirror structs (SkColorInfo): their twins, converted into a native array for the call.
+                    RequireBound(mc);
+                    plan.CParams.Add(($"const {Twin(mc)}*", c));
+                    plan.CParams.Add(("size_t", c + "_n"));
+                    plan.CppPre.Add($"std::vector<{mc.CppName}> __m{plan.Index}; __m{plan.Index}.reserve({c}_n); for (size_t __i = 0; __i < {c}_n; ++__i) __m{plan.Index}.push_back(nskia::from_twin({c}[__i]));");
+                    plan.CppArg = t.Kind == "span" ? $"{cppT}(__m{plan.Index})" : $"__m{plan.Index}";
+                    plan.RawParams.Add(($"{CsTwin(mc)}*", name));
+                    plan.RawParams.Add(("nuint", name + "Length"));
+                    plan.PubType = $"global::System.ReadOnlySpan<{CsStruct(mc)}>";
+                    plan.CsPre.Add($"var __tw{plan.Index} = new {CsTwin(mc)}[{name}.Length];");
+                    plan.CsPre.Add($"for (var __i = 0; __i < {name}.Length; __i++) __tw{plan.Index}[__i] = {name}[__i].ToTwin();");
+                    plan.CsFixed.Add($"fixed ({CsTwin(mc)}* __p{plan.Index} = __tw{plan.Index})");
+                    plan.RawArgs.Add($"__p{plan.Index}");
+                    plan.RawArgs.Add($"(nuint){name}.Length");
+                    plan.CsPost.Add($"foreach (var __e in {name}) __e.KeepAlive();");
+                    plan.Alloc = "array";
+                    return;
+                }
                 if (IsElementBlittable(elem))
                 {
                     var cs = CsElem(elem);
@@ -1276,7 +1296,7 @@ static class Marshal
                 plan.CsReturn = $"{Rt}.NativeVector.TakeStrings(__r)";
                 plan.Alloc = "array";
                 return;
-            case "vector" when t.Arg0 is TTemplate { Kind: "sk_sp", Arg0: TClass { Class: { IsRefCounted: true } ec } }:
+            case "vector" or "span" when t.Arg0 is TTemplate { Kind: "sk_sp", Arg0: TClass { Class: { IsRefCounted: true } ec } }:
             {
                 RequireBound(ec);
                 plan.CRet = "nskia_vector*";

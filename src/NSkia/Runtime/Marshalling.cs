@@ -332,3 +332,31 @@ public static unsafe class StructRef
         return ref *p;
     }
 }
+
+/// <summary>
+/// A NUL-terminated UTF-8 copy of a string in native memory that lives as long as this object. A wrapper keeps one
+/// for each <c>const char*</c> field it sets, so the field never points to freed memory.
+/// </summary>
+public sealed unsafe class NativeUtf8String
+{
+    readonly byte* _bytes;
+
+    /// <summary>Copies <paramref name="value"/>; null gives a null pointer.</summary>
+    public NativeUtf8String(string? value)
+    {
+        if (value == null) return;
+        var n = Encoding.UTF8.GetByteCount(value);
+        _bytes = (byte*)NativeMemory.Alloc((nuint)n + 1);
+        Encoding.UTF8.GetBytes(value, new Span<byte>(_bytes, n));
+        _bytes[n] = 0;
+    }
+
+    /// <summary>The copy, or null.</summary>
+    public byte* Pointer => _bytes;
+
+    /// <summary>Frees the copy.</summary>
+    ~NativeUtf8String()
+    {
+        if (_bytes != null) NativeMemory.Free(_bytes);
+    }
+}

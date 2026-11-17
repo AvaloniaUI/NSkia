@@ -1,6 +1,8 @@
 // Per-declaration adjustments to the generator rules. Every entry must match a declaration.
 {
   "rename": {
+    // The free function shares its name with the class of Precompile.h: Precompile.Pipelines(...).
+    "skgpu::graphite::Precompile": "Pipelines",
     // SkColor constants become SkColors.<Name> (the class of SkColor.h); SkColor4f constants are in SkColors4f.
     "SK_ColorTRANSPARENT": "Transparent",
     "SK_ColorBLACK": "Black",

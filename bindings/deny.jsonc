@@ -17,6 +17,7 @@
     "SkYUVAInfo::GetYUVALocations": "SkYUVAInfo::YUVALocation is defined in Skia's src/ only",
     "SkPathBuilder::snapshotData": "SkPathData is defined in Skia's src/ only",
     "SkPathBuilder::detachData": "SkPathData is defined in Skia's src/ only",
+    "skgpu::graphite::*::priv": "returns a Skia-internal accessor (src/gpu/graphite)",
 
     // Declared by the headers but not compiled into the Linux archives (-z defs finds these).
     "SkAvifDecoder::*": "AVIF is not in the Linux archives",
@@ -35,6 +36,12 @@
     "SkRefCnt": "runtime base class SkRefCntObject",
 
     // Mirror structs: trivial members are ported to C# (src/NSkia/MirrorStructs.cs).
+    "SkPixmap::reset()": "default(SkPixmap)",
+    "SkPixmap::reset(const SkImageInfo&, const void*, size_t)": "the SkPixmap constructor",
+    "SkPixmap::reset(const SkMask&)": "the SkPixmap constructor",
+    "SkPixmap::setColorSpace": "SkPixmap.WithColorSpace",
+    "SkImageInfo::reset": "default(SkImageInfo)",
+    "SkColorInfo::operator=": "C# assignment copies the struct",
     "SkColorInfo::colorSpace": "ported to C#",
     "SkColorInfo::refColorSpace": "ported to C#",
     "SkColorInfo::colorType": "ported to C#",

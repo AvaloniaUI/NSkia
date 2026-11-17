@@ -225,6 +225,19 @@ public class GpuResourceTests
     }
 
     [Fact]
+    public void Graphite_precompiles_pipelines_for_paint_options()
+    {
+        var context = Backends.Graphite;
+        using var precompile = context.MakePrecompileContext() ?? throw new InvalidOperationException("makePrecompileContext failed");
+        using var options = new PaintOptions();
+        using var color = PrecompileShaders.Color() ?? throw new InvalidOperationException();
+        options.SetShaders([color]);
+        Assert.Single(options.GetShaders());
+        using var pass = new RenderPassProperties();
+        Precompile.Pipelines(precompile, options, DrawTypeFlags.SimpleShape, [pass]);
+    }
+
+    [Fact]
     public void Ganesh_async_readback_calls_back_after_submit()
     {
         var context = Backends.GL.DirectContext;

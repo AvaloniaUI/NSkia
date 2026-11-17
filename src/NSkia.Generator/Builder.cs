@@ -563,6 +563,11 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             m.Fail(DeclState.Manual, "C# assignment copies the struct");
             return null;
         }
+        if (token == "=" && member && classes[0] is { Kind: ClassKind.ValueClass, IsCopyAssignable: true } && classes.Count == 2 && classes[1] == classes[0])
+        {
+            m.Fail(DeclState.Manual, "CopyFrom");
+            return null;
+        }
         // Unary * on an iterator or smart handle is its value; binary * stays arithmetic.
         if (token == "*" && member && fn.Parameters.Count == 0) return new OperatorInfo("named", token, "Get", (ClassModel)m.Owner, true);
         if (NamedOperators.TryGetValue(token, out var named))
@@ -1401,8 +1406,9 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             return;
         }
         if (type is TTemplate { Kind: "unique_ptr" or "function" }) throw new UnsupportedException($"{((TTemplate)type).Kind} field");
-        // A reference cannot be reseated, and a stored const char* would dangle: these fields only get a getter.
-        var getterOnly = type is TLRef || type is TPtr { Elem: TPrim { IsChar: true } };
+        // A reference cannot be reseated, and a writable char* is a buffer Skia owns: such fields only get a getter.
+        var getterOnly = type is TLRef || type is TPtr { Elem: TPrim { IsChar: true }, ConstElem: false };
+        var cStringField = type is TPtr { Elem: TPrim { IsChar: true }, ConstElem: true };
 
         var name = CsName(m);
         var ret = Marshal.Return(type, "borrowed", owner, false);
@@ -1432,7 +1438,18 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             return;
         }
         if (fieldEnum != null) AsEnum(plan, fieldEnum);
-        if (plan.IsCString) throw new UnsupportedException("const char* field");
+        if (cStringField)
+        {
+            // The field keeps a native copy of the string, owned by the wrapper until the field changes.
+            plan.CsPre.Clear();
+            plan.CsFixed.Clear();
+            plan.RawArgs.Clear();
+            plan.CsPre.Add($"var __s0 = new {Marshal.Rt}.NativeUtf8String(value);");
+            plan.RawArgs.Add("__s0.Pointer");
+            plan.CsPost.Add($"__retained_{Naming.Field(f.Name)} = __s0;");
+            m.RetainsValue = true;
+        }
+        else if (plan.IsCString) throw new UnsupportedException("const char* field");
         var setter = MakeFieldThunk(m, new ReturnPlan(), "_set_" + f.Name, call: null, isGetter: false, plan);
         var scs = Emit(m, name, setter, [plan], [], new ReturnPlan(), false, false);
         scs.Kind = CsMethodKind.Setter;

@@ -280,6 +280,9 @@ namespace NSkia
         /// <summary>The native twin.</summary>
         public SkPixmapTwin ToTwin() => new() { Info = Info.ToTwin(), Addr = Address, RowBytes = RowBytes };
 
+        /// <summary>The same pixels with another color space (<c>SkPixmap::setColorSpace</c>).</summary>
+        public SkPixmap WithColorSpace(SkColorSpace? colorSpace) => new(Info.WithColorSpace(colorSpace), Address, RowBytes);
+
         /// <summary>Reads a twin returned by native code; the color space reference is taken over and interned.</summary>
         public static SkPixmap FromTwin(in SkPixmapTwin twin) => new(SkImageInfo.FromTwin(in twin.Info), twin.Addr, twin.RowBytes);
 

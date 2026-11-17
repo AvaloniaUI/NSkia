@@ -277,15 +277,19 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
         sb.AppendLine($"{i}/// <inheritdoc/>");
         sb.AppendLine($"{i}protected override bool IsCpuOnly => {(c.IsCpuOnly || c.Kind == ClassKind.Interned ? "true" : "false")};");
 
+        // A copy points to the same retained values (strings and objects that its fields point to), so it keeps them too.
+        var retained = members.Where(m => m.Kind == MemberKind.Field && m.RetainsValue).Select(m => "__retained_" + Naming.Field(m.Field!.Name)).ToList();
         if (c.Kind == ClassKind.ValueClass && c.IsCopyable && c.HasPublicDestructor && !c.IsAbstract)
         {
+            var keep = string.Concat(retained.Select(r => $"c.{r} = {r}; "));
             sb.AppendLine($"{i}/// <summary>Copies the native object (copy constructor).</summary>");
-            sb.AppendLine($"{i}public {n} Clone() {{ var r = {nativeClass}.{c.CIdent}_copy(Handle); global::System.GC.KeepAlive(this); return Adopt(r)!; }}");
+            sb.AppendLine($"{i}public {n} Clone() {{ var r = {nativeClass}.{c.CIdent}_copy(Handle); global::System.GC.KeepAlive(this); var c = Adopt(r)!; {keep}return c; }}");
         }
         if (c.Kind == ClassKind.ValueClass && c.IsCopyAssignable)
         {
+            var keep = string.Concat(retained.Select(r => $"{r} = source.{r}; "));
             sb.AppendLine($"{i}/// <summary>Copies <paramref name=\"source\"/> into this object (copy assignment).</summary>");
-            sb.AppendLine($"{i}public void CopyFrom({n} source) {{ {nativeClass}.{c.CIdent}_assign(Handle, source.Handle); global::System.GC.KeepAlive(this); global::System.GC.KeepAlive(source); }}");
+            sb.AppendLine($"{i}public void CopyFrom({n} source) {{ {nativeClass}.{c.CIdent}_assign(Handle, source.Handle); {keep}global::System.GC.KeepAlive(this); global::System.GC.KeepAlive(source); }}");
         }
         foreach (var b in c.SecondaryBases.Where(b => b.IsBound))
         {
