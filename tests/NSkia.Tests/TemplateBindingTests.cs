@@ -322,3 +322,17 @@ public class PortHeaderTests
         Assert.NotNull(typeface);
     }
 }
+
+public class SvgPropertyTests
+{
+    [Fact]
+    public void Svg_attributes_are_nullable_values()
+    {
+        using var rect = SkSVGRect.Make() ?? throw new InvalidOperationException();
+        Assert.Null(rect.FillOpacity);
+        rect.FillOpacity = 0.25f;
+        Assert.Equal(0.25f, rect.FillOpacity);
+        rect.FillOpacity = null;
+        Assert.Null(rect.FillOpacity);
+    }
+}

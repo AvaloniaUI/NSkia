@@ -51,11 +51,6 @@ NSKIA_API GrBackendTexture* nskia_manual_GrBackendTextures_MakeMtl(int32_t width
     return r;
 }
 
-NSKIA_API GrBackendFormat* nskia_manual_GrBackendFormats_MakeMtl(uint32_t pixelFormat) noexcept {
-    auto* r = new GrBackendFormat(GrBackendFormats::MakeMtl(pixelFormat));
-    NSKIA_TRACK("GrBackendFormat", 1);
-    return r;
-}
 
 #if defined(SK_GRAPHITE)
 
@@ -69,13 +64,6 @@ NSKIA_API skgpu::graphite::Context* nskia_manual_graphite_ContextFactory_MakeMet
     return r;
 }
 
-NSKIA_API skgpu::graphite::BackendTexture* nskia_manual_graphite_BackendTextures_MakeMetal(int32_t width, int32_t height,
-                                                                                         const void* texture) noexcept {
-    auto* r = new skgpu::graphite::BackendTexture(
-            skgpu::graphite::BackendTextures::MakeMetal(SkISize::Make(width, height), texture));
-    NSKIA_TRACK("skgpu::graphite::BackendTexture", 1);
-    return r;
-}
 
 #endif  // defined(SK_GRAPHITE)
 

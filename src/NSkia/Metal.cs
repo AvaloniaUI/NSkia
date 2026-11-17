@@ -17,14 +17,8 @@ namespace NSkia.Interop
             [LibraryImport(Library, EntryPoint = "nskia_manual_GrBackendTextures_MakeMtl")]
             public static partial nint GrBackendTextures_MakeMtl(int width, int height, byte mipmapped, nint texture);
 
-            [LibraryImport(Library, EntryPoint = "nskia_manual_GrBackendFormats_MakeMtl")]
-            public static partial nint GrBackendFormats_MakeMtl(uint pixelFormat);
-
             [LibraryImport(Library, EntryPoint = "nskia_manual_graphite_ContextFactory_MakeMetal")]
             public static partial nint graphite_ContextFactory_MakeMetal(nint device, nint queue, nint options);
-
-            [LibraryImport(Library, EntryPoint = "nskia_manual_graphite_BackendTextures_MakeMetal")]
-            public static partial nint graphite_BackendTextures_MakeMetal(int width, int height, nint texture);
         }
     }
 }
@@ -65,13 +59,6 @@ namespace NSkia.Gpu.Ganesh
         public static GrBackendTexture MakeMtl(int width, int height, Mipmapped mipmapped, nint texture)
             => GrBackendTexture.Adopt(Native.Manual.GrBackendTextures_MakeMtl(width, height, (byte)mipmapped, texture))!;
     }
-
-    public static partial class GrBackendFormats
-    {
-        /// <summary>A backend format for an <c>MTLPixelFormat</c> value (<c>GrBackendFormats::MakeMtl</c>).</summary>
-        public static GrBackendFormat MakeMtl(uint pixelFormat)
-            => GrBackendFormat.Adopt(Native.Manual.GrBackendFormats_MakeMtl(pixelFormat))!;
-    }
 }
 
 namespace NSkia.Gpu.Graphite
@@ -90,12 +77,5 @@ namespace NSkia.Gpu.Graphite
             GC.KeepAlive(options);
             return Context.Adopt(r);
         }
-    }
-
-    public static partial class BackendTextures
-    {
-        /// <summary>Wraps an <c>id&lt;MTLTexture&gt;</c> (<c>skgpu::graphite::BackendTextures::MakeMetal</c>).</summary>
-        public static BackendTexture MakeMetal(SkISize dimensions, nint texture)
-            => BackendTexture.Adopt(Native.Manual.graphite_BackendTextures_MakeMetal(dimensions.Width, dimensions.Height, texture))!;
     }
 }

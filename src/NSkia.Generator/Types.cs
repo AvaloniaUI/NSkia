@@ -103,9 +103,16 @@ sealed record TClass(ClassModel Class) : TRef { public override string Cpp => Cl
 /// <summary>A struct that is never defined in a bound header (VkInstance_T). Only pointers to it are bound, as nint.</summary>
 sealed record TOpaque(string Name) : TRef { public override string Cpp => Name; }
 
-sealed record TPtr(TRef Elem, bool ConstElem) : TRef { public override string Cpp => (ConstElem ? "const " : "") + Elem.Cpp + "*"; }
+/// <summary>A pointer. A const pointer element is spelled after it: <c>const void* const*</c>.</summary>
+sealed record TPtr(TRef Elem, bool ConstElem) : TRef
+{
+    public override string Cpp => Elem is TPtr ? Elem.Cpp + (ConstElem ? " const" : "") + "*" : (ConstElem ? "const " : "") + Elem.Cpp + "*";
+}
 
-sealed record TLRef(TRef Elem, bool ConstElem) : TRef { public override string Cpp => (ConstElem ? "const " : "") + Elem.Cpp + "&"; }
+sealed record TLRef(TRef Elem, bool ConstElem) : TRef
+{
+    public override string Cpp => Elem is TPtr ? Elem.Cpp + (ConstElem ? " const" : "") + "&" : (ConstElem ? "const " : "") + Elem.Cpp + "&";
+}
 
 sealed record TRRef(TRef Elem) : TRef { public override string Cpp => Elem.Cpp + "&&"; }
 
@@ -288,6 +295,8 @@ sealed class TypeResolver(ModelRegistry registry)
     {
         string? kind = null;
         if (full.StartsWith("sk_sp<", StringComparison.Ordinal)) kind = "sk_sp";
+        else if (full.StartsWith("sk_cfp<", StringComparison.Ordinal)) kind = "sk_cfp";
+        else if (full.StartsWith("gr_cp<", StringComparison.Ordinal)) kind = "gr_cp";
         else if (full.StartsWith("std::unique_ptr<", StringComparison.Ordinal)) kind = "unique_ptr";
         else if (full.StartsWith("SkSpan<", StringComparison.Ordinal)) kind = "span";
         else if (full.StartsWith("std::optional<", StringComparison.Ordinal)) kind = "optional";
@@ -299,6 +308,8 @@ sealed class TypeResolver(ModelRegistry registry)
         else if (full.StartsWith("std::array<", StringComparison.Ordinal)) kind = "array";
         else if (full.StartsWith("std::tuple<", StringComparison.Ordinal)) kind = "tuple";
         else if (full.StartsWith("std::pair<", StringComparison.Ordinal)) kind = "pair";
+        else if (full.StartsWith("SkSVGProperty<", StringComparison.Ordinal)) kind = "svgprop";
+        else if (full.StartsWith("GrGLFunction<", StringComparison.Ordinal)) kind = "glfunction";
         else if (full.StartsWith("skia_private::TArray<", StringComparison.Ordinal) || full.StartsWith("skia_private::STArray<", StringComparison.Ordinal)) kind = "tarray";
         if (kind == null && System.Text.RegularExpressions.Regex.Match(full, @"^std::chrono::duration<[^,]+, std::ratio<(\d+), (\d+)>>$") is { Success: true } dm)
             return new TDuration(long.Parse(dm.Groups[1].Value), long.Parse(dm.Groups[2].Value));
@@ -325,6 +336,20 @@ sealed class TypeResolver(ModelRegistry registry)
                 args.Add(new TUnsupported(a.ArgString ?? "?", "non-type template argument"));
                 consts.Add(false);
             }
+        }
+        if (kind == "glfunction")
+        {
+            // GrGLFunction<R(Args...)>: made from a plain function pointer of that type.
+            var fn = args.Count > 0 ? args[0] switch { TFnPtr f => f, TPtr { Elem: TFnPtr f } => f, _ => null } : null;
+            if (fn == null) return new TUnsupported(full, $"template {full}");
+            return new TTemplate("glfunction", [fn], [false], $"GrGLFunction<{fn.Cpp}>");
+        }
+        if (kind == "svgprop")
+        {
+            // SkSVGProperty<T, kInheritable>: the parser reports the bool argument as an integer (true is -1).
+            if (args.Count < 2 || args[0] is TUnsupported) return new TUnsupported(full, $"template {full}");
+            var inheritable = c.TemplateSpecializedArguments[1].ArgString is not ("0" or "false");
+            return new TTemplate("svgprop", [args[0]], [false], $"SkSVGProperty<{args[0].Cpp}, {(inheritable ? "true" : "false")}>");
         }
         if (kind == "tarray")
         {
@@ -363,6 +388,8 @@ sealed class TypeResolver(ModelRegistry registry)
             "vector" => $"std::vector<{A(0)}>",
             "function" when args[0] is TFnPtr f => $"std::function<{f.Signature}>",
             "tuple" => $"std::tuple<{string.Join(", ", args.Select((_, i) => A(i)))}>",
+            "sk_cfp" => $"sk_cfp<{A(0)}>",
+            "gr_cp" => $"gr_cp<{A(0)}>",
             "pair" => $"std::pair<{A(0)}, {A(1)}>",
             _ => full,
         };

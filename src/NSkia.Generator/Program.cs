@@ -53,7 +53,7 @@ static partial class GeneratorProgram
         {
             var headers = HeaderParser.ExpandHeaders(paths.SkiaDir, module.Headers);
             moduleHeaders[module.Name] = headers;
-            compilations.Add((module, HeaderParser.Parse(paths, module.Name, headers, defines)));
+            compilations.Add((module, HeaderParser.Parse(paths, module.Name, headers, defines, module.Defines, module.Includes)));
         }
         Log($"Parsed {config.Modules.Count} modules in {sw.ElapsedMilliseconds} ms");
 

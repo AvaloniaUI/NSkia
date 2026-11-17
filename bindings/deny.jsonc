@@ -18,6 +18,12 @@
     "SkPathBuilder::snapshotData": "SkPathData is defined in Skia's src/ only",
     "SkPathBuilder::detachData": "SkPathData is defined in Skia's src/ only",
     "skgpu::graphite::*::priv": "returns a Skia-internal accessor (src/gpu/graphite)",
+    "skgpu::graphite::TextureInfos::MakeMetal(const skgpu::graphite::MtlTextureInfo&)": "MtlTextureInfo is declared for Objective-C only; use MakeMetal(CFTypeRef)",
+    "SkCreateTypefaceFromLOGFONT": "GDI typefaces are not in the Windows archives (skia_enable_fontmgr_win_gdi=false)",
+    "SkLOGFONTFromTypeface": "GDI typefaces are not in the Windows archives (skia_enable_fontmgr_win_gdi=false)",
+    "SkTypeface_SetEnsureLOGFONTAccessibleProc": "GDI typefaces are not in the Windows archives (skia_enable_fontmgr_win_gdi=false)",
+    "SkFontMgr_New_GDI": "GDI typefaces are not in the Windows archives (skia_enable_fontmgr_win_gdi=false)",
+    "GrGLMakeEGLInterface": "the legacy name of GrGLInterfaces::MakeEGL",
 
     // Declared by the headers but not compiled into the Linux archives (-z defs finds these).
     "SkAvifDecoder::*": "AVIF is not in the Linux archives",

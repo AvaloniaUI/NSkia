@@ -13,6 +13,32 @@ public static class Backends
     static readonly Lazy<(HeadlessGL? Gl, string Reason)> s_gl = new(() => (HeadlessGL.TryCreate(out var r), r));
     static readonly Lazy<(HeadlessVulkan? Vk, string Reason)> s_vk = new(() => (HeadlessVulkan.TryCreate(out var r), r));
     static readonly Lazy<(HeadlessMetal? Mtl, string Reason)> s_mtl = new(() => (HeadlessMetal.TryCreate(out var r), r));
+    static readonly Lazy<(HeadlessD3D? D3D, string Reason)> s_d3d = new(() => (HeadlessD3D.TryCreate(out var r), r));
+
+    /// <summary>A Direct3D 12 device on WARP. Off Windows the Direct3D tests skip, also when CI=true.</summary>
+    public static HeadlessD3D D3D
+    {
+        get
+        {
+            var (d3d, reason) = s_d3d.Value;
+            if (!OperatingSystem.IsWindows()) Assert.Skip(reason);
+            if (d3d == null) Unavailable("Direct3D 12", reason);
+            return d3d!;
+        }
+    }
+
+    static GrDirectContext? s_d3dGanesh;
+
+    public static GrDirectContext D3DGanesh
+    {
+        get
+        {
+            if (s_d3dGanesh != null) return s_d3dGanesh;
+            var d3d = D3D;
+            using var backend = new GrD3DBackendContext { Adapter = d3d.Adapter, Device = d3d.Device, Queue = d3d.Queue };
+            return s_d3dGanesh = GrDirectContexts.MakeD3D(backend) ?? throw new InvalidOperationException("GrDirectContexts::MakeD3D failed");
+        }
+    }
 
     static void Unavailable(string backend, string reason)
     {
@@ -104,6 +130,13 @@ public static class Backends
             s_mtlGanesh = null;
         }
         if (s_mtl.IsValueCreated) s_mtl.Value.Mtl?.Dispose();
+        if (s_d3dGanesh != null)
+        {
+            s_d3dGanesh.FlushAndSubmit(GrSyncCpu.Yes);
+            s_d3dGanesh.Dispose();
+            s_d3dGanesh = null;
+        }
+        if (s_d3d.IsValueCreated) s_d3d.Value.D3D?.Dispose();
         if (s_vk.IsValueCreated) s_vk.Value.Vk?.Dispose();
         if (s_gl.IsValueCreated && s_gl.Value.Gl is { } gl)
         {
@@ -172,6 +205,10 @@ public class GpuGoldenTests
     [Theory]
     [MemberData(nameof(Scenes.Names), MemberType = typeof(Scenes))]
     public void Ganesh_Metal_matches_raster_golden(string name) => RunGanesh(Backends.MetalGanesh, Scenes.Get(name));
+
+    [Theory]
+    [MemberData(nameof(Scenes.Names), MemberType = typeof(Scenes))]
+    public void Ganesh_Direct3D_matches_raster_golden(string name) => RunGanesh(Backends.D3DGanesh, Scenes.Get(name));
 
     [Theory]
     [MemberData(nameof(Scenes.Names), MemberType = typeof(Scenes))]
@@ -357,6 +394,25 @@ public class MetalTextureTests
         {
             HeadlessMetal.Release(texture);
         }
+    }
+
+    [Fact]
+    public void Generated_Metal_backend_context_makes_a_context()
+    {
+        var metal = Backends.Metal;
+        using var backend = new GrMtlBackendContext { Device = metal.Device, Queue = metal.Queue };
+        Assert.Equal(metal.Device, backend.Device);
+        using var context = GrDirectContexts.MakeMetal(backend) ?? throw new InvalidOperationException();
+        using var surface = SkSurfaces.RenderTarget(context, Budgeted.No, SkImageInfo.MakeN32Premul(4, 4)) ?? throw new InvalidOperationException();
+        surface.Canvas.Clear(SkColor.FromRgb(0, 255, 0));
+        context.FlushAndSubmit(surface, GrSyncCpu.Yes);
+        var pixels = new byte[64];
+        unsafe
+        {
+            fixed (byte* p = pixels)
+                Assert.True(surface.ReadPixels(new SkImageInfo(4, 4, SkColorType.RGBA_8888, SkAlphaType.Premul, null), (nint)p, 16, 0, 0));
+        }
+        Assert.Equal(new byte[] { 0, 255, 0, 255 }, pixels[..4]);
     }
 
     [Fact]

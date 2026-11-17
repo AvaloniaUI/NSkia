@@ -22,6 +22,13 @@ static class CppEmitter
                 includes.AppendLine($"#include \"{h}\"");
             }
         includeGuard.Enter(null);
+        // The Windows SDK headers that the Direct3D and DirectWrite headers include define macros named like Skia
+        // members (SkSVGImage::LoadImage); the thunks use the Skia names.
+        includes.AppendLine();
+        includes.AppendLine("#if defined(_WIN32)");
+        foreach (var macro in new[] { "LoadImage", "DrawText", "CreateFont", "GetObject", "CreateDocument" })
+            includes.AppendLine($"#undef {macro}");
+        includes.AppendLine("#endif");
         files["nskia_includes.g.h"] = includes.ToString();
 
         foreach (var module in config.Modules)

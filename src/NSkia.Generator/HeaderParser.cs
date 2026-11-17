@@ -61,7 +61,8 @@ static class HeaderParser
         }
     }
 
-    public static CppCompilation Parse(GeneratorPaths paths, string moduleName, IReadOnlyList<string> headers, IEnumerable<string> defines)
+    public static CppCompilation Parse(GeneratorPaths paths, string moduleName, IReadOnlyList<string> headers, IEnumerable<string> defines,
+        IEnumerable<string>? moduleDefines = null, IEnumerable<string>? moduleIncludes = null)
     {
         var text = string.Join("\n", headers.Select(h => $"#include \"{h}\""));
         var opts = new CppParserOptions
@@ -75,6 +76,8 @@ static class HeaderParser
         };
         opts.AdditionalArguments.AddRange(["-std=c++20", "-xc++", "-nostdinc", "-nostdinc++", "-Wno-pragma-once-outside-header"]);
         opts.AdditionalArguments.AddRange(defines);
+        opts.AdditionalArguments.AddRange((moduleDefines ?? []).Select(d => "-D" + d));
+        foreach (var dir in moduleIncludes ?? []) opts.IncludeFolders.Add(Path.Combine(paths.Root, dir));
         foreach (var d in new[]
                  {
                      "include/c++/11", "include/x86_64-linux-gnu/c++/11", "include/c++/11/backward",

@@ -41,7 +41,24 @@
     "include/ports/SkFontMgr_android.h": "defined(SK_FONTMGR_ANDROID_AVAILABLE)",
     "include/ports/SkFontMgr_android_ndk.h": "defined(SK_FONTMGR_ANDROID_NDK_AVAILABLE)",
     "include/ports/SkFontConfigInterface.h": "defined(SK_FONTMGR_FCI_AVAILABLE)",
-    "include/ports/SkFontMgr_FontConfigInterface.h": "defined(SK_FONTMGR_FCI_AVAILABLE)"
+    "include/ports/SkFontMgr_FontConfigInterface.h": "defined(SK_FONTMGR_FCI_AVAILABLE)",
+    "include/gpu/ganesh/gl/egl/*": "defined(SK_GL) && defined(__ANDROID__)",
+    "include/gpu/ganesh/gl/win/*": "defined(SK_GL) && defined(_WIN32)",
+    "include/gpu/ganesh/gl/mac/*": "defined(SK_GL) && defined(NSKIA_MACOS)",
+    "modules/skshaper/include/SkShaper_coretext.h": "defined(NSKIA_MACOS)",
+    "include/ports/SkFontMgr_mac_ct.h": "defined(SK_FONTMGR_CORETEXT_AVAILABLE)",
+    "include/ports/SkTypeface_mac.h": "defined(SK_FONTMGR_CORETEXT_AVAILABLE)",
+    "include/ports/SkImageGeneratorCG.h": "defined(__APPLE__)",
+    "include/gpu/ganesh/mtl/*": "defined(SK_METAL)",
+    "include/gpu/graphite/mtl/*": "defined(SK_METAL) && defined(SK_GRAPHITE)",
+    "include/ports/SkTypeface_win.h": "defined(SK_FONTMGR_DIRECTWRITE_AVAILABLE)",
+    "include/ports/SkImageGeneratorWIC.h": "defined(_WIN32)",
+    "include/docs/SkXPSDocument.h": "defined(_WIN32)",
+    "include/gpu/ganesh/d3d/*": "defined(SK_DIRECT3D)",
+    // AHardwareBuffer is in Android API 26; Skia compiles these factories only when built for 26 or later.
+    "include/android/SkImageAndroid.h": "defined(__ANDROID__) && __ANDROID_API__ >= 26",
+    "include/android/SkSurfaceAndroid.h": "defined(__ANDROID__) && __ANDROID_API__ >= 26",
+    "include/android/graphite/SurfaceAndroid.h": "defined(__ANDROID__) && __ANDROID_API__ >= 26"
   },
   "modules": {
     "core": {
@@ -59,11 +76,18 @@
     },
     "ganesh": {
       "namespace": "NSkia.Gpu.Ganesh",
-      "headers": ["include/gpu/ganesh/*.h", "include/gpu/ganesh/gl/*.h", "include/gpu/ganesh/vk/*.h", "include/gpu/*.h"]
+      "headers": [
+        "include/gpu/ganesh/*.h", "include/gpu/ganesh/gl/*.h", "include/gpu/ganesh/vk/*.h", "include/gpu/*.h",
+        "include/gpu/ganesh/gl/egl/*.h", "include/gpu/ganesh/gl/win/*.h", "include/gpu/ganesh/gl/mac/*.h",
+        "include/android/SkImageAndroid.h", "include/android/SkSurfaceAndroid.h"
+      ]
     },
     "graphite": {
       "namespace": "NSkia.Gpu.Graphite",
-      "headers": ["include/gpu/graphite/*.h", "include/gpu/graphite/vk/*.h", "include/gpu/graphite/precompile/*.h", "include/gpu/graphite/vk/precompile/*.h"]
+      "headers": [
+        "include/gpu/graphite/*.h", "include/gpu/graphite/vk/*.h", "include/gpu/graphite/precompile/*.h", "include/gpu/graphite/vk/precompile/*.h",
+        "include/android/graphite/SurfaceAndroid.h"
+      ]
     },
     "vulkan": {
       "namespace": "NSkia.Gpu.Vulkan",
@@ -75,12 +99,30 @@
       "namespace": "NSkia.Shaper",
       "headers": [
         "modules/skshaper/include/SkShaper.h", "modules/skshaper/include/SkShaper_harfbuzz.h",
-        "modules/skshaper/include/SkShaper_skunicode.h", "modules/skshaper/include/SkShaper_factory.h"
+        "modules/skshaper/include/SkShaper_skunicode.h", "modules/skshaper/include/SkShaper_factory.h",
+        "modules/skshaper/include/SkShaper_coretext.h"
       ]
     },
     "unicode": { "namespace": "NSkia.Unicode", "headers": ["modules/skunicode/include/SkUnicode.h", "modules/skunicode/include/SkUnicode_icu.h"] },
     "resources": { "namespace": "NSkia.Resources", "headers": ["modules/skresources/include/SkResources.h"] },
     "skottie": { "namespace": "NSkia.Skottie", "headers": ["modules/skottie/include/*.h"] },
-    "svg": { "namespace": "NSkia.Svg", "headers": ["modules/svg/include/*.h", "include/svg/SkSVGCanvas.h"] }
+    "svg": { "namespace": "NSkia.Svg", "headers": ["modules/svg/include/*.h", "include/svg/SkSVGCanvas.h"] },
+    // Platform APIs, parsed with the platform's definitions and SDK declarations (bindings/sdk). Their thunks are compiled
+    // only on that platform (headerGuards).
+    "apple": {
+      "namespace": "NSkia",
+      "headers": [
+        "include/ports/SkFontMgr_mac_ct.h", "include/ports/SkTypeface_mac.h", "include/ports/SkImageGeneratorCG.h",
+        "include/gpu/ganesh/mtl/*.h", "include/gpu/graphite/mtl/MtlBackendContext.h", "include/gpu/graphite/mtl/MtlGraphiteTypes_cpp.h"
+      ],
+      "defines": ["__APPLE__", "SK_BUILD_FOR_MAC", "SK_METAL", "SK_GANESH", "SK_GRAPHITE", "SK_FONTMGR_CORETEXT_AVAILABLE"],
+      "includes": ["bindings/sdk/apple"]
+    },
+    "windows": {
+      "namespace": "NSkia",
+      "headers": ["include/ports/SkTypeface_win.h", "include/ports/SkImageGeneratorWIC.h", "include/docs/SkXPSDocument.h", "include/gpu/ganesh/d3d/*.h"],
+      "defines": ["SK_BUILD_FOR_WIN", "__forceinline=inline", "SK_DIRECT3D", "SK_GANESH", "SK_FONTMGR_DIRECTWRITE_AVAILABLE"],
+      "includes": ["bindings/sdk/windows"]
+    }
   }
 }

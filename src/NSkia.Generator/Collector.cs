@@ -25,6 +25,12 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
         return full.StartsWith(root, StringComparison.Ordinal) ? full.Substring(root.Length).Replace('\\', '/') : null;
     }
 
+    bool IsSdkDeclaration(CppElement e)
+    {
+        var file = e.Span.Start.File;
+        return !string.IsNullOrEmpty(file) && Path.GetFullPath(file).StartsWith(Path.GetFullPath(Path.Combine(paths.Root, "bindings", "sdk")) + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+    }
+
     public ModuleConfig? ModuleFor(string? header)
     {
         if (header == null) return null;
@@ -37,8 +43,9 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
 
     public void Collect(IReadOnlyList<(ModuleConfig Module, CppCompilation Compilation)> compilations)
     {
-        registry.IsForeignEnum = e => RelativeHeader(e) is { } h && h.StartsWith("include/third_party/vulkan/", StringComparison.Ordinal);
-        registry.IsForeignClass = c => RelativeHeader(c) is { } h && h.StartsWith("include/third_party/vulkan/", StringComparison.Ordinal);
+        // Vulkan's headers and the SDK declarations (bindings/sdk) define types that C# sees as integers and handles.
+        registry.IsForeignEnum = e => RelativeHeader(e) is { } h && h.StartsWith("include/third_party/vulkan/", StringComparison.Ordinal) || IsSdkDeclaration(e);
+        registry.IsForeignClass = c => RelativeHeader(c) is { } h && h.StartsWith("include/third_party/vulkan/", StringComparison.Ordinal) || IsSdkDeclaration(c);
         foreach (var (_, c) in compilations) MarkDefinitions(c);
         foreach (var (m, c) in compilations) Walk(c, m, c);
         foreach (var (m, c) in compilations) CollectSpecializations(c, m);

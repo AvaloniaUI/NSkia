@@ -11,6 +11,12 @@ sealed class ModuleConfig
     public required List<string> Headers { get; init; }
     public Dictionary<string, string> NamespaceMap { get; init; } = new();
 
+    /// <summary>Preprocessor definitions for parsing this module's headers (a platform's SK_BUILD_FOR_*).</summary>
+    public List<string> Defines { get; init; } = new();
+
+    /// <summary>Include directories, relative to the repository, searched before Skia's (SDK declarations for parsing).</summary>
+    public List<string> Includes { get; init; } = new();
+
     /// <summary>The C# name of the raw native class for this module (core → Core).</summary>
     public string NativeClass => Naming.Pascal(Name);
 }
@@ -131,13 +137,15 @@ sealed class BindingConfig
         var modules = new List<ModuleConfig>();
         foreach (var m in root.GetProperty("modules").EnumerateObject())
         {
-            CheckKeys(m.Value, $"modules.jsonc:{m.Name}", "namespace", "headers", "namespaceMap");
+            CheckKeys(m.Value, $"modules.jsonc:{m.Name}", "namespace", "headers", "namespaceMap", "defines", "includes");
             modules.Add(new ModuleConfig
             {
                 Name = m.Name,
                 Namespace = m.Value.GetProperty("namespace").GetString()!,
                 Headers = m.Value.GetProperty("headers").EnumerateArray().Select(h => h.GetString()!).ToList(),
                 NamespaceMap = m.Value.TryGetProperty("namespaceMap", out var nm) ? StringMap(nm) : new(),
+                Defines = m.Value.TryGetProperty("defines", out var md) ? md.EnumerateArray().Select(d => d.GetString()!).ToList() : new(),
+                Includes = m.Value.TryGetProperty("includes", out var mi) ? mi.EnumerateArray().Select(d => d.GetString()!).ToList() : new(),
             });
         }
 

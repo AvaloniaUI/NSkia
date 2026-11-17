@@ -225,8 +225,27 @@ static class Marshal
                 moved.CppArg = $"std::move({moved.CppArg})";
                 return moved;
             }
-            case TLRef { Elem: TTemplate t } r when r.ConstElem && t.Kind is "sk_sp" or "string" or "vector" or "optional" or "function" or "u16string" or "span":
+            case TLRef { Elem: TTemplate t } r when r.ConstElem && t.Kind is "sk_sp" or "string" or "vector" or "optional" or "function" or "u16string" or "span" or "sk_cfp" or "gr_cp" or "svgprop":
                 return Param(t, cppName, index, defaultExpr, csDefaultHint);
+            case TLRef { Elem: TTemplate { Kind: "sk_sp", Arg0: TClass { Class: { IsRefCounted: true } rc } } } r when !r.ConstElem:
+            {
+                // sk_sp<T>& in-out parameter: C# passes its object and receives the one the callee leaves there.
+                RequireBound(rc);
+                var ip = new ParamPlan { Name = name, Index = index };
+                ip.CParams.Add(($"{rc.CppName}**", c));
+                ip.CppPre.Add($"sk_sp<{rc.CppName}> __sp{index} = sk_ref_sp(*{c});");
+                ip.CppArg = $"__sp{index}";
+                ip.CppPost.Add($"*{c} = __sp{index}.release();");
+                ip.RawParams.Add(("nint*", name));
+                ip.PubType = rc.CsFullName + "?";
+                ip.PubModifier = "ref";
+                ip.CsPre.Add($"nint __o{index} = {Rt}.SkObject.HandleOrNull({name});");
+                ip.RawArgs.Add($"&__o{index}");
+                ip.CsPost.Add($"global::System.GC.KeepAlive({name});");
+                ip.CsPost.Add($"{name} = {rc.CsFullName}.{(rc.Kind == ClassKind.Interned ? "Intern" : "Adopt")}(__o{index});");
+                ip.Alloc = "wrapper";
+                return ip;
+            }
             case TLRef { Elem: TTemplate t } r when !r.ConstElem && t.Kind is "vector" or "string":
                 throw new UnsupportedException($"non-const reference to {t.Cpp}");
             case TPtr ptr:
@@ -383,6 +402,21 @@ static class Marshal
         var cst = ptr.ConstElem ? "const " : "";
         switch (elem)
         {
+            case TTemplate { Kind: "sk_sp", Arg0: TClass { Class: { IsRefCounted: true } spc } } when !ptr.ConstElem:
+                // sk_sp<T>* result parameter: the callee stores a reference, which C# adopts.
+                RequireBound(spc);
+                plan.CParams.Add(($"{spc.CppName}**", c));
+                plan.CppPre.Add($"sk_sp<{spc.CppName}> __sp{plan.Index};");
+                plan.CppArg = $"{c} ? &__sp{plan.Index} : nullptr";
+                plan.CppPost.Add($"if ({c}) *{c} = __sp{plan.Index}.release();");
+                plan.RawParams.Add(("nint*", name));
+                plan.PubType = spc.CsFullName + "?";
+                plan.PubModifier = "out";
+                plan.CsPre.Add($"nint __o{plan.Index} = 0;");
+                plan.RawArgs.Add($"&__o{plan.Index}");
+                plan.CsPost.Add($"{name} = {spc.CsFullName}.{(spc.Kind == ClassKind.Interned ? "Intern" : "Adopt")}(__o{plan.Index});");
+                plan.Alloc = "wrapper";
+                return;
             case TPtr { Elem: TClass { Class: { IsRefCounted: true } rc }, ConstElem: false } when !ptr.ConstElem:
                 // T** out parameter of a ref-counted type: the callee stores a new reference (asColorFilter).
                 RequireBound(rc);
@@ -396,12 +430,12 @@ static class Marshal
                 plan.CsPost.Add($"{name} = {rc.CsFullName}.{(rc.Kind == ClassKind.Interned ? "Intern" : "Adopt")}(__o{plan.Index});");
                 plan.Alloc = "wrapper";
                 return;
-            case TPtr { Elem: TVoid }:
-                // An array of opaque pointers (per-plane contexts): nint values.
-                plan.CParams.Add(($"void*{(ptr.ConstElem ? " const" : "")}*", c));
+            case TPtr { Elem: TVoid } inner:
+                // An array of opaque pointers (per-plane contexts), or one the callee fills (a drawable): nint values.
+                plan.CParams.Add(($"{(inner.ConstElem ? "const " : "")}void*{(ptr.ConstElem ? " const" : "")}*", c));
                 plan.CppArg = c;
                 plan.RawParams.Add(("nint*", name));
-                plan.PubType = "global::System.ReadOnlySpan<nint>";
+                plan.PubType = ptr.ConstElem ? "global::System.ReadOnlySpan<nint>" : "global::System.Span<nint>";
                 plan.CsFixed.Add($"fixed (nint* __p{plan.Index} = {name})");
                 plan.RawArgs.Add($"__p{plan.Index}");
                 plan.RawOmitArgs = ["null"];
@@ -752,6 +786,44 @@ static class Marshal
                 plan.RawArgs.Add($"__p{plan.Index}");
                 plan.RawArgs.Add($"(nuint){name}.Length");
                 return;
+            case "svgprop" when IsElementBlittable(t.Arg0):
+            {
+                // An SVG attribute: a value, or null for unspecified (inherited where the attribute inherits).
+                var cs = CsElem(t.Arg0);
+                plan.CParams.Add(($"const {CElem(t.Arg0)}*", c));
+                plan.CppArg = $"{c} ? {t.Cpp}(*{c}) : {t.Cpp}()";
+                plan.RawParams.Add(($"{cs}*", name));
+                plan.PubType = cs + "?";
+                plan.CsPre.Add($"var __v{plan.Index} = {name}.GetValueOrDefault();");
+                plan.RawArgs.Add($"{name}.HasValue ? &__v{plan.Index} : null");
+                plan.RawOmitArgs = ["null"];
+                return;
+            }
+            case "svgprop" when t.Arg0 is TClass { Class: { Kind: ClassKind.ValueClass or ClassKind.Owned, IsCopyable: true } pc }:
+                RequireBound(pc);
+                plan.CParams.Add(($"const {pc.CppName}*", c));
+                plan.CppArg = $"{c} ? {t.Cpp}(*{c}) : {t.Cpp}()";
+                plan.RawParams.Add(("nint", name));
+                plan.PubType = pc.CsFullName + "?";
+                plan.RawArgs.Add(WrapperHandle(name, true));
+                plan.CsPost.Add($"global::System.GC.KeepAlive({name});");
+                plan.RawOmitArgs = ["0"];
+                plan.IsWrapper = true;
+                return;
+            case "sk_cfp" or "gr_cp":
+            {
+                // A Core Foundation or COM smart pointer: a handle (nint) that the callee retains.
+                var elem = t.Arg0 is TPtr p0 ? p0.Cpp : t.Arg0.Cpp + "*";
+                plan.CParams.Add(("const void*", c));
+                plan.CppArg = t.Kind == "sk_cfp"
+                    ? $"sk_ret_cfp(static_cast<{elem}>({c}))"
+                    : $"gr_cp<{t.Arg0.Cpp}>(GrSafeComAddRef(static_cast<{elem}>(const_cast<void*>({c}))))";
+                plan.RawParams.Add(("nint", name));
+                plan.PubType = "nint";
+                plan.RawArgs.Add(name);
+                plan.RawOmitArgs = ["0"];
+                return;
+            }
             case "optional" when t.Arg0 is TDuration d:
                 plan.CParams.Add(("const int64_t*", c));
                 plan.CppArg = $"{c} ? std::optional<{d.Cpp}>({d.Cpp}(*{c})) : std::nullopt";
@@ -1093,7 +1165,7 @@ static class Marshal
             case TTemplate t:
                 TemplateReturn(plan, t, ownership, owner, isStatic);
                 return plan;
-            case TLRef { Elem: TTemplate t, ConstElem: true } when t.Kind is "string" or "vector" or "sk_sp" or "u16string" or "optional" or "tarray":
+            case TLRef { Elem: TTemplate t, ConstElem: true } when t.Kind is "string" or "vector" or "sk_sp" or "u16string" or "optional" or "tarray" or "svgprop":
                 TemplateReturn(plan, t, ownership, owner, isStatic);
                 return plan;
             case TStdArray or TLRef { Elem: TStdArray } when (type is TStdArray a0 ? a0 : (TStdArray)((TLRef)type).Elem) is { Elem: TClass { Class.Kind: ClassKind.Mirror } } arr:
@@ -1478,6 +1550,44 @@ static class Marshal
                 plan.OwningWrapper = true;
                 plan.IsValueCopy = false;
                 plan.Alloc = "wrapper";
+                return;
+            case "svgprop" when IsElementBlittable(t.Arg0):
+            {
+                var cs = CsElem(t.Arg0);
+                plan.CRet = "uint8_t";
+                plan.COutParams.Add(($"{CElem(t.Arg0)}*", "__ret"));
+                plan.CppBody = call => $"const auto& __p = {call}; if (!__p.isValue()) return 0; *__ret = *__p; return 1;";
+                plan.RawRet = "byte";
+                plan.RawOutParams.Add(($"{cs}*", "__ret"));
+                plan.PubType = cs + "?";
+                plan.CsPre.Add($"{cs} __ret;");
+                plan.RawOutArgs.Add("&__ret");
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = "__r != 0 ? __ret : null";
+                plan.IsCheapForProperty = true;
+                return;
+            }
+            case "svgprop" when t.Arg0 is TClass { Class: { Kind: ClassKind.ValueClass or ClassKind.Owned, IsCopyable: true, HasPublicDestructor: true } pc }:
+                RequireBound(pc);
+                plan.CRet = $"{pc.CppName}*";
+                plan.CppBody = call => $"const auto& __p = {call}; return __p.isValue() ? new {pc.CppName}(*__p) : nullptr;";
+                plan.RawRet = "nint";
+                plan.PubType = pc.CsFullName + "?";
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = $"{pc.CsFullName}.Adopt(__r)";
+                plan.Wrapper = pc;
+                plan.OwningWrapper = true;
+                plan.Alloc = "wrapper";
+                return;
+            case "sk_cfp" or "gr_cp":
+                // The handle the smart pointer holds, without a new reference.
+                plan.CRet = "const void*";
+                plan.CppBody = call => $"return static_cast<const void*>(({call}).get());";
+                plan.RawRet = "nint";
+                plan.PubType = "nint";
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = "__r";
+                plan.IsCheapForProperty = true;
                 return;
             case "optional" when t.Arg0 is TPrim { IsBool: true }:
                 plan.CRet = "int8_t";

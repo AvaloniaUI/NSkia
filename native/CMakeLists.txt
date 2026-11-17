@@ -138,6 +138,8 @@ elseif(_platform STREQUAL "apple")
   set_target_properties(nskia PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/nskia.exports")
   set(_frameworks Foundation CoreFoundation CoreGraphics CoreText ImageIO Metal)
   if(NSKIA_RID MATCHES "^osx-")
+    # Thunks of macOS-only Skia code (the CoreText shaper, the CGL interface) are compiled under NSKIA_MACOS.
+    target_compile_definitions(nskia PRIVATE NSKIA_MACOS=1)
     list(APPEND _frameworks ApplicationServices OpenGL)
     set_target_properties(nskia PROPERTIES INSTALL_NAME_DIR "@rpath")
   else()
@@ -159,9 +161,11 @@ elseif(_platform STREQUAL "windows")
   set(CMAKE_CXX_FLAGS_RELEASE "/O2")
   target_compile_options(nskia PRIVATE /GR- /EHsc /Gy /Gw /Z7 /guard:cf
     -Wno-attributes -Wno-ignored-pragma-intrinsic -Wno-microsoft-cast)
-  target_link_options(nskia PRIVATE /OPT:REF /OPT:ICF /DEBUG:FULL /guard:cf)
+  # Direct3D 12 is loaded when a D3D context is first made, so the library also loads where it is missing.
+  target_link_options(nskia PRIVATE /OPT:REF /OPT:ICF /DEBUG:FULL /guard:cf
+    /DELAYLOAD:d3d12.dll /DELAYLOAD:dxgi.dll /DELAYLOAD:D3DCOMPILER_47.dll)
   target_link_libraries(nskia PRIVATE ${NSKIA_SKIA_LIBS}
-    user32 gdi32 ole32 oleaut32 shell32 advapi32 usp10 dwrite d3d12 dxgi d3dcompiler opengl32 fontsub)
+    user32 gdi32 ole32 oleaut32 shell32 advapi32 usp10 dwrite d3d12 dxgi d3dcompiler opengl32 fontsub delayimp)
   # libnskia.dll: Windows file names ignore case, so nskia.dll would be the managed NSkia.dll.
   set_target_properties(nskia PROPERTIES PREFIX "" OUTPUT_NAME libnskia)
 endif()

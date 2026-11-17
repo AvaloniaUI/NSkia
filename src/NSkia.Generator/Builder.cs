@@ -1498,6 +1498,23 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             }
             return;
         }
+        if (type is TTemplate { Kind: "glfunction", Arg0: TFnPtr glFn })
+        {
+            // A GL entry point in GrGLInterface::Functions: a setter that takes a C function pointer of its type.
+            if (isConst) throw new UnsupportedException("const GL function field");
+            var raws = glFn.Params.Select(a => Callbacks.IsSupported(a) && !Callbacks.NeedsConversion(a) ? Callbacks.RawType(a) : null).ToList();
+            var rawRet = glFn.Ret is TVoid ? "void" : Callbacks.IsSupported(glFn.Ret) && !Callbacks.NeedsConversion(glFn.Ret) ? Callbacks.RawType(glFn.Ret) : null;
+            var pubType = raws.Any(r => r == null) || rawRet == null ? "nint" : $"delegate* unmanaged<{string.Join(", ", raws.Append(rawRet))}>";
+            var glPlan = new ParamPlan { Name = "function", Index = 0 };
+            glPlan.CParams.Add(("void*", "p0"));
+            glPlan.CppArg = $"std::remove_reference_t<decltype(self->{f.Name})>(reinterpret_cast<std::remove_reference_t<decltype(self->{f.Name})>::Fn*>(p0))";
+            glPlan.RawParams.Add(("void*", "function"));
+            glPlan.PubParams = [("", pubType, "function", null)];
+            glPlan.RawArgs.Add("(void*)function");
+            var glThunk = MakeFieldThunk(m, new ReturnPlan(), "_set_" + f.Name, call: null, isGetter: false, glPlan);
+            Emit(m, "Set" + Naming.Field(f.Name), glThunk, [glPlan], [], new ReturnPlan(), false, false);
+            return;
+        }
         if (type is TTemplate { Kind: "unique_ptr" or "function" }) throw new UnsupportedException($"{((TTemplate)type).Kind} field");
         if (type is TTemplate { Kind: "vector", Arg0: TClass { Class: { Kind: ClassKind.ValueClass, IsBound: true } vc } })
         {
