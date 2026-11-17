@@ -1293,7 +1293,44 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         var f = m.Field!;
         var (type, isConst) = _types.Resolve(f.Type);
         if (f.IsBitField) throw new UnsupportedException("bit-field member");
-        if (type is TArray) throw new UnsupportedException("array field of a value class");
+        if (type is TArray fa)
+        {
+            // A fixed-size array field: a span over the field in the native object, or wrappers it lends.
+            if (fa.Elem is TClass { Class: { Kind: ClassKind.ValueClass, IsBound: true } ec })
+            {
+                var wRet = new ReturnPlan
+                {
+                    CRet = $"{ec.CppName}*", RawRet = "nint", PubType = ec.CsFullName + "[]",
+                    CppBody = call => $"return const_cast<{ec.CppName}*>({call});",
+                    CsCall = c => $"var __r = {c};",
+                    CsReturn = $"{Marshal.Rt}.WrapperArray.Borrow(__r, {fa.Size}, (nuint)global::System.Runtime.CompilerServices.Unsafe.SizeOf<byte>() * {ec.SizeOf}, this, static (h, p) => {ec.CsFullName}.Borrow(h, p)!)",
+                    Alloc = "array",
+                };
+                var wName = CsName(m);
+                var wGetter = MakeFieldThunk(m, wRet, "_get_" + f.Name, call: $"self->{f.Name}", isGetter: true, null);
+                var wcs = Emit(m, wName, wGetter, [], [], wRet, false, false);
+                wcs.Kind = CsMethodKind.Getter;
+                wcs.PropertyName = wName;
+                wcs.Name = "get_" + wName;
+                return;
+            }
+            if (!Marshal.IsElementBlittable(fa.Elem)) throw new UnsupportedException("array field of " + fa.Elem.Cpp);
+            var cs = Marshal.CsElem(fa.Elem);
+            var span = fa.ConstElem || isConst ? "global::System.ReadOnlySpan" : "global::System.Span";
+            var arrRet = new ReturnPlan
+            {
+                CRet = $"{Marshal.CElem(fa.Elem)}*", RawRet = $"{cs}*", PubType = $"{span}<{cs}>",
+                CppBody = call => $"return const_cast<{Marshal.CElem(fa.Elem)}*>({call});",
+                CsCall = c => $"var __r = {c};", CsReturn = $"new {span}<{cs}>(__r, {fa.Size})", IsCheapForProperty = true,
+            };
+            var arrName = CsName(m);
+            var arrGetter = MakeFieldThunk(m, arrRet, "_get_" + f.Name, call: $"self->{f.Name}", isGetter: true, null);
+            var acs = Emit(m, arrName, arrGetter, [], [], arrRet, false, false);
+            acs.Kind = CsMethodKind.Getter;
+            acs.PropertyName = arrName;
+            acs.Name = "get_" + arrName;
+            return;
+        }
         if (owner.Kind is ClassKind.Mirror) throw new UnsupportedException("field of a mirror struct (use the C# struct)");
         if (!owner.IsObject) throw new UnsupportedException("field of a non-object type");
         if (type is TTemplate { Kind: "function" } && !isConst)
@@ -1403,6 +1440,27 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
     {
         var f = m.Field!;
         var (type, _) = _types.Resolve(f.Type);
+        if (m.Kind == MemberKind.Constant && type is TArray { ConstElem: true } ca && Marshal.IsElementBlittable(ca.Elem))
+        {
+            // A constant array (AllTextDecorations): a span over its static storage.
+            var cs = Marshal.CsElem(ca.Elem);
+            var ret = new ReturnPlan
+            {
+                CRet = $"const {Marshal.CElem(ca.Elem)}*", RawRet = $"{cs}*", PubType = $"global::System.ReadOnlySpan<{cs}>",
+                CppBody = call => $"return {call};",
+                CsCall = c => $"var __r = {c};", CsReturn = $"new global::System.ReadOnlySpan<{cs}>(__r, {ca.Size})", IsCheapForProperty = true,
+            };
+            var thunk = MakeThunk(m, [], ret, 0, overloadAware: false, suffix: "");
+            thunk.Body.Clear();
+            thunk.Body.Add(ret.CppBody(m.CppCallee));
+            var acs = Emit(m, CsName(m), thunk, [], [], ret, false, false);
+            acs.Kind = CsMethodKind.StaticGetter;
+            acs.IsStatic = true;
+            return;
+        }
+        // constexpr auto kMaxPlanes = SkYUVAInfo::kMaxPlanes: an integer whose deduced type the parser does not report.
+        if (type is TUnsupported && string.IsNullOrWhiteSpace(type.Cpp) && f.InitValue?.Value is long)
+            type = new TPrim(CppPrimitiveKind.Int, null);
         var name = CsName(m);
         if (m.Owner is ClassModel { IsStruct: false } or StaticClassModel or ClassModel && f.InitValue?.Value is { } v && (type is TPrim || type is TEnum))
         {

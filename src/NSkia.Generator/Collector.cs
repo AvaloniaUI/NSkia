@@ -79,8 +79,8 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
                     SkipType(module, header!, c.FullName, DeclState.Unsupported, "class template");
                 else if (c.TemplateKind == CppTemplateKind.TemplateSpecializedClass)
                     { }
-                else if (c.ClassKind == CppClassKind.Union)
-                    SkipType(module, header!, c.FullName, DeclState.Unsupported, "union outside a blittable struct");
+                else if (c.ClassKind == CppClassKind.Union && !UnionMembersBlittable(c))
+                    SkipType(module, header!, c.FullName, DeclState.Unsupported, "union with a member C# cannot overlay");
                 else if (registry.FindClass(c.FullName) == null)
                 {
                     var model = new ClassModel { Cpp = c, CppName = c.FullName, Module = module, Header = header!, SizeOf = c.SizeOf, AlignOf = c.AlignOf };
@@ -263,6 +263,13 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
 
     static IEnumerable<CppField> InstanceFields(CppClass c) => c.Fields.Where(f => f.StorageQualifier != CppStorageQualifier.Static);
 
+    /// <summary>Union members C# can overlay: plain fields (pointers as nint) and anonymous structs of them.</summary>
+    bool UnionMembersBlittable(CppClass c) => InstanceFields(c).All(f => !f.IsBitField && (Unqualified(f.Type) is CppClass { IsAnonymous: true, ClassKind: CppClassKind.Struct } inner
+        ? InstanceFields(inner).All(g => !g.IsBitField && Unqualified(g.Type) is not CppClass { IsAnonymous: true } && IsBlittableFieldType(g.Type, 0, allowPointers: true))
+        : IsBlittableFieldType(f.Type, 0, allowPointers: true)));
+
+    static CppType Unqualified(CppType t) => t is CppQualifiedType q ? Unqualified(q.ElementType) : t;
+
     bool IsCopyable(CppClass c, int depth = 0)
     {
         if (depth > 20) return true;
@@ -398,6 +405,11 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
         }
         else if (config.MirrorStructs.Contains(c.FullName))
             model.Kind = ClassKind.Mirror;
+        else if (c.ClassKind == CppClassKind.Union)
+        {
+            model.Kind = ClassKind.Blittable;
+            model.IsTriviallyCopyable = model.IsCopyable = model.IsCopyAssignable = true;
+        }
         else if (config.Blittable.Contains(c.FullName))
         {
             model.Kind = ClassKind.Blittable;

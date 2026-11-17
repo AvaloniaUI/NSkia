@@ -209,3 +209,26 @@ public class TupleAndContainerTests
         Assert.Contains(20f, sizes);
     }
 }
+
+public class UnionTests
+{
+    [Fact]
+    public void Srgb_transfer_curves_are_parametric_unions()
+    {
+        using var profile = new skcms_ICCProfile();
+        SkColorSpace.SRGB.ToProfile(profile);
+        Assert.True(profile.HasTrc);
+        var curve = profile.Trc[0];
+        Assert.Equal(0u, curve.TableEntries);
+        Assert.Equal(0u, curve.AliasOfTableEntries);
+        Assert.Equal(2.4f, curve.Parametric.G, 3);
+    }
+
+    [Fact]
+    public void Union_members_overlap()
+    {
+        var curve = new skcms_Curve { TableEntries = 256 };
+        Assert.Equal(256u, curve.AliasOfTableEntries);
+        Assert.Equal(sizeof(float) * 8, System.Runtime.CompilerServices.Unsafe.SizeOf<skcms_Curve>());
+    }
+}

@@ -84,6 +84,9 @@ sealed class ClassModel : TypeModel
     public bool IsNVRefCnt { get; set; }
     public bool IsCpuOnly { get; set; }
     public bool IsSpecialization { get; set; }
+
+    /// <summary>A C union: every member starts at offset 0. Anonymous struct members are nested sequential structs.</summary>
+    public bool IsUnion => Cpp.ClassKind == CppClassKind.Union;
     public ClassModel? Base { get; set; }
     public List<ClassModel> SecondaryBases { get; } = new();
     public List<MemberModel> Members { get; } = new();

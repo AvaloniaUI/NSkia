@@ -165,7 +165,8 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
                 sb.AppendLine($"{i}{{");
                 break;
             case ClassKind.Blittable:
-                EmitBlittable(sb, c, level);
+                if (c.IsUnion) EmitUnion(sb, c, level);
+                else EmitBlittable(sb, c, level);
                 break;
             case ClassKind.Mirror:
                 sb.AppendLine($"{i}public readonly unsafe partial struct {c.CsName}");
@@ -327,6 +328,82 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
         sb.AppendLine();
     }
 
+    /// <summary>
+    /// A union: every member at offset 0, pointers as nint. An anonymous struct member is a nested sequential struct
+    /// (so its layout follows the pointer size), and its fields are properties of the union, as they are members in C.
+    /// </summary>
+    void EmitUnion(StringBuilder sb, ClassModel c, int level)
+    {
+        var i = Indent(level);
+        var resolver = new TypeResolver(registry);
+        var anon = 0;
+        var nested = new List<string>();
+        var members = new List<string>();
+        var props = new List<string>();
+        foreach (var f in c.Cpp.Fields.Where(f => f.StorageQualifier != CppStorageQualifier.Static))
+        {
+            var type = f.Type is CppQualifiedType q ? q.ElementType : f.Type;
+            if (type is CppClass { IsAnonymous: true } inner)
+            {
+                var structName = "Members" + anon;
+                var fieldName = "_members" + anon++;
+                nested.Add($"/// <summary>An anonymous struct member of <c>{Xml(c.CppName)}</c>.</summary>");
+                nested.Add("[global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]");
+                nested.Add($"public unsafe struct {structName}");
+                nested.Add("{");
+                foreach (var g in inner.Fields.Where(g => g.StorageQualifier != CppStorageQualifier.Static))
+                {
+                    var gm = new FieldModel { Cpp = g, CsName = Naming.Field(g.Name), Type = resolver.Resolve(g.Type).Type, IsConst = false };
+                    var (decl, _, _) = FieldDecl(gm, ref anon);
+                    foreach (var line in decl.Split('\n')) nested.Add("    " + line);
+                    var csType = UnionMemberType(gm.Type);
+                    if (csType != null)
+                    {
+                        props.Add($"/// <summary><c>{Xml(g.Name)}</c></summary>");
+                        props.Add($"public {csType} {gm.CsName} {{ readonly get => {fieldName}.{gm.CsName}; set => {fieldName}.{gm.CsName} = value; }}");
+                    }
+                }
+                nested.Add("}");
+                nested.Add("");
+                members.Add($"[global::System.Runtime.InteropServices.FieldOffset(0)] private {structName} {fieldName};");
+            }
+            else
+            {
+                var fm = new FieldModel { Cpp = f, CsName = Naming.Field(f.Name), Type = resolver.Resolve(f.Type).Type, IsConst = false };
+                var (decl, _, _) = FieldDecl(fm, ref anon);
+                var lines = decl.Split('\n');
+                foreach (var line in lines.Take(lines.Length - 1)) members.Add(line);
+                members.Add($"[global::System.Runtime.InteropServices.FieldOffset(0)] {lines[^1]}");
+            }
+        }
+        sb.AppendLine($"{i}[global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Explicit)]");
+        sb.AppendLine($"{i}public unsafe partial struct {c.CsName} : global::System.IEquatable<{c.CsName}>");
+        sb.AppendLine($"{i}{{");
+        foreach (var line in nested.Concat(members).Append("").Concat(props)) sb.AppendLine(line.Length == 0 ? "" : $"{i}    {line}");
+        sb.AppendLine();
+        sb.AppendLine($"{i}    /// <summary>Compares the bytes of both values.</summary>");
+        sb.AppendLine($"{i}    public readonly bool Equals({c.CsName} other) {{ var a = this; return new global::System.ReadOnlySpan<byte>(&a, sizeof({c.CsName})).SequenceEqual(new global::System.ReadOnlySpan<byte>(&other, sizeof({c.CsName}))); }}");
+        sb.AppendLine($"{i}    /// <inheritdoc/>");
+        sb.AppendLine($"{i}    public override readonly bool Equals(object? obj) => obj is {c.CsName} o && Equals(o);");
+        sb.AppendLine($"{i}    /// <inheritdoc/>");
+        sb.AppendLine($"{i}    public override readonly int GetHashCode() {{ var a = this; var h = new global::System.HashCode(); h.AddBytes(new global::System.ReadOnlySpan<byte>(&a, sizeof({c.CsName}))); return h.ToHashCode(); }}");
+        sb.AppendLine($"{i}    /// <summary>Byte-wise equality.</summary>");
+        sb.AppendLine($"{i}    public static bool operator ==({c.CsName} left, {c.CsName} right) => left.Equals(right);");
+        sb.AppendLine($"{i}    /// <summary>Byte-wise inequality.</summary>");
+        sb.AppendLine($"{i}    public static bool operator !=({c.CsName} left, {c.CsName} right) => !left.Equals(right);");
+        sb.AppendLine();
+    }
+
+    /// <summary>The C# type of a union member that a property can expose, or null for fixed buffers.</summary>
+    static string? UnionMemberType(TRef t) => t switch
+    {
+        TPrim p => p.IsBool ? "bool" : p.IsSkColor ? "global::NSkia.SkColor" : p.CsRaw,
+        TEnum e => e.Enum.CsFullName,
+        TPtr or TFnPtr => "nint",
+        TClass { Class.Kind: ClassKind.Blittable } c => c.Class.CsFullName,
+        _ => null,
+    };
+
     (bool Explicit, List<string> Decls) BlittableFields(ClassModel c, List<FieldModel> fields)
     {
         var decls = new List<string>();
@@ -385,6 +462,8 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
             }
             case TClass { Class: var cls } when cls.Kind == ClassKind.Blittable:
                 return ($"{doc}{vis} {cls.CsFullName} {name};", cls.SizeOf, Math.Max(1, cls.AlignOf));
+            case TPtr or TPtr { Elem: TFnPtr }:
+                return ($"{doc}{vis} nint {name};", 8, 8);
             case TArray { Elem: TPrim p } a:
             {
                 var (inner, size, align) = FieldDecl(new FieldModel { Cpp = f.Cpp, CsName = f.CsName, Type = p, IsConst = false }, ref anon);

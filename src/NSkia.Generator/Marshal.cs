@@ -366,6 +366,19 @@ static class Marshal
         var cst = ptr.ConstElem ? "const " : "";
         switch (elem)
         {
+            case TPtr { Elem: TClass { Class: { IsRefCounted: true } rc }, ConstElem: false } when !ptr.ConstElem:
+                // T** out parameter of a ref-counted type: the callee stores a new reference (asColorFilter).
+                RequireBound(rc);
+                plan.CParams.Add(($"{rc.CppName}**", c));
+                plan.CppArg = c;
+                plan.RawParams.Add(("nint*", name));
+                plan.PubType = rc.CsFullName + "?";
+                plan.PubModifier = "out";
+                plan.CsPre.Add($"nint __o{plan.Index} = 0;");
+                plan.RawArgs.Add($"&__o{plan.Index}");
+                plan.CsPost.Add($"{name} = {rc.CsFullName}.{(rc.Kind == ClassKind.Interned ? "Intern" : "Adopt")}(__o{plan.Index});");
+                plan.Alloc = "wrapper";
+                return;
             case TTemplate { Kind: "vector" or "tarray" } vt when !ptr.ConstElem && IsElementBlittable(vt.Arg0):
             {
                 // std::vector<T>* and TArray<T>* results: filled in a local container, returned as an array.
@@ -973,6 +986,42 @@ static class Marshal
             case TLRef { Elem: TTemplate t, ConstElem: true } when t.Kind is "string" or "vector" or "sk_sp" or "u16string" or "optional" or "tarray":
                 TemplateReturn(plan, t, ownership, owner, isStatic);
                 return plan;
+            case TStdArray or TLRef { Elem: TStdArray } when (type is TStdArray a0 ? a0 : (TStdArray)((TLRef)type).Elem) is { Elem: TClass { Class.Kind: ClassKind.Mirror } } arr:
+            {
+                // std::array of a mirror struct (SkYUVAPixmaps::planes): converted element by element into a C# array.
+                var cls = ((TClass)arr.Elem).Class;
+                RequireBound(cls);
+                plan.COutParams.Add(($"{Twin(cls)}*", "__ret"));
+                plan.CppBody = call => $"const auto& __a = {call}; for (size_t __i = 0; __i < {arr.Size}; ++__i) nskia::to_twin(__a[__i], &__ret[__i]);";
+                plan.RawOutParams.Add(($"{CsTwin(cls)}*", "__ret"));
+                plan.PubType = CsStruct(cls) + "[]";
+                plan.CsPre.Add($"var __ret = stackalloc {CsTwin(cls)}[{arr.Size}];");
+                plan.RawOutArgs.Add("__ret");
+                plan.CsCall = call => call + ";";
+                plan.CsReturn = "new[] { " + string.Join(", ", Enumerable.Range(0, arr.Size).Select(i => $"{CsStruct(cls)}.FromTwin(in __ret[{i}])")) + " }";
+                plan.Alloc = "array";
+                return plan;
+            }
+            case TLRef { Elem: TStdArray { Elem: TClass { Class: { Kind: ClassKind.ValueClass } vc } } arr } when !isStatic && owner is ClassModel:
+            {
+                // const std::array<T, N>& of a value class (GrYUVABackendTextures::textures): wrappers borrowed from this object.
+                RequireBound(vc);
+                plan.CRet = $"{vc.CppName}*";
+                plan.COutParams.Add(("size_t*", "__len"));
+                plan.COutParams.Add(("size_t*", "__stride"));
+                plan.CppBody = call => $"const auto& __a = {call}; *__len = __a.size(); *__stride = sizeof({vc.CppName}); return const_cast<{vc.CppName}*>(__a.data());";
+                plan.RawRet = "nint";
+                plan.RawOutParams.Add(("nuint*", "__len"));
+                plan.RawOutParams.Add(("nuint*", "__stride"));
+                plan.PubType = vc.CsFullName + "[]";
+                plan.CsPre.Add("nuint __len, __stride;");
+                plan.RawOutArgs.Add("&__len");
+                plan.RawOutArgs.Add("&__stride");
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = $"{Rt}.WrapperArray.Borrow(__r, __len, __stride, this, static (h, p) => {vc.CsFullName}.Borrow(h, p)!)";
+                plan.Alloc = "array";
+                return plan;
+            }
             case TStdArray arr when IsElementBlittable(arr.Elem):
             {
                 var cs = CsElem(arr.Elem);

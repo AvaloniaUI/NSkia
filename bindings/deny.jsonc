@@ -13,6 +13,10 @@
     "SkColor4f::FromPMColor": "only instantiated for premultiplied colors (SkPMColor4f)",
     "GrGLInterfaces::MakeWebGL": "not in the Linux archives (WebGL only)",
     "SkUnicode::extractBidi": "declared in SkUnicode.h, defined in no Skia library",
+    "*::toYUVALocations": "SkYUVAInfo::YUVALocation is defined in Skia's src/ only",
+    "SkYUVAInfo::GetYUVALocations": "SkYUVAInfo::YUVALocation is defined in Skia's src/ only",
+    "SkPathBuilder::snapshotData": "SkPathData is defined in Skia's src/ only",
+    "SkPathBuilder::detachData": "SkPathData is defined in Skia's src/ only",
 
     // Declared by the headers but not compiled into the Linux archives (-z defs finds these).
     "SkAvifDecoder::*": "AVIF is not in the Linux archives",

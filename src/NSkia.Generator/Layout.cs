@@ -11,6 +11,10 @@ sealed class Layout
 
     public static Layout? Of(ClassModel cls, int pointerSize, ModelRegistry registry)
     {
+        if (cls.IsUnion)
+            return CppLayout(cls.Cpp, pointerSize, registry) is { } u
+                ? new Layout { Size = u.Size, Align = u.Align, Offsets = Fields(cls, registry).ToDictionary(f => f, _ => 0L) }
+                : null;
         var fields = Fields(cls, registry);
         long offset = 0, align = 1;
         var offsets = new Dictionary<FieldModel, long>();
@@ -71,6 +75,31 @@ sealed class Layout
     }
 
     static long Round(long value, long align) => (value + align - 1) / align * align;
+
+    /// <summary>The C layout of a struct or union from its declaration (members of anonymous structs and unions included).</summary>
+    static (long Size, long Align)? CppLayout(CppClass c, int pointerSize, ModelRegistry registry)
+    {
+        if (c.BaseTypes.Count > 0) return null;
+        long offset = 0, size = 0, align = 1;
+        foreach (var f in c.Fields.Where(f => f.StorageQualifier != CppStorageQualifier.Static))
+        {
+            if (f.IsBitField || CppSizeAlign(f.Type, pointerSize, registry) is not { } t) return null;
+            if (c.ClassKind == CppClassKind.Union) size = Math.Max(size, t.Size);
+            else offset = Round(offset, t.Align) + t.Size;
+            align = Math.Max(align, t.Align);
+        }
+        if (c.ClassKind != CppClassKind.Union) size = offset;
+        return (size == 0 ? 1 : Round(size, align), align);
+    }
+
+    static (long Size, long Align)? CppSizeAlign(CppType t, int pointerSize, ModelRegistry registry) => t switch
+    {
+        CppQualifiedType q => CppSizeAlign(q.ElementType, pointerSize, registry),
+        CppPointerType or CppReferenceType => (pointerSize, pointerSize),
+        CppArrayType { Size: > 0 } a => CppSizeAlign(a.ElementType, pointerSize, registry) is { } e ? (e.Size * a.Size, e.Align) : null,
+        CppClass { IsAnonymous: true } ac => CppLayout(ac, pointerSize, registry),
+        _ => SizeAlign(new TypeResolver(registry).Resolve(t).Type, pointerSize, registry) ?? PointerFree(t),
+    };
 
     static (long Size, long Align)? SizeAlign(TRef t, int pointerSize, ModelRegistry registry) => t switch
     {
