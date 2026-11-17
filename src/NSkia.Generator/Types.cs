@@ -124,6 +124,12 @@ sealed record TStdArray(TRef Elem, int Size, string Spelling) : TRef { public ov
 /// <summary>A function type R(A...). A pointer to it is TPtr(TFnPtr); the C++ spelling uses nskia::fn_t so it nests.</summary>
 sealed record TFnPtr(TRef Ret, IReadOnlyList<TRef> Params, string Spelling) : TRef
 {
+    /// <summary>
+    /// The context parameter when several void* parameters could be it and one is named as a context
+    /// (<c>releaseProc(void* addr, void* context)</c>).
+    /// </summary>
+    public int? NamedContext { get; init; }
+
     public override string Cpp => Params.Count == 0 ? $"nskia::fn_t<{Ret.Cpp}>" : $"nskia::fn_t<{Ret.Cpp}, {string.Join(", ", Params.Select(p => p.Cpp))}>";
 
     /// <summary>R(A...) for std::function.</summary>
@@ -157,6 +163,17 @@ sealed record TUnsupported(string Spelling, string Reason) : TRef { public overr
 /// <summary>Turns CppAst types into <see cref="TRef"/>.</summary>
 sealed class TypeResolver(ModelRegistry registry)
 {
+    static readonly string[] ContextNames = ["ctx", "context", "user"];
+
+    /// <summary>The void* parameter named as a context, when there is more than one void* parameter.</summary>
+    static int? NamedContext(CppFunctionType f, List<TRef> ps)
+    {
+        var candidates = ps.Select((t, i) => (t, i)).Where(x => x.t is TPtr { Elem: TVoid, ConstElem: false }).Select(x => x.i).ToList();
+        if (candidates.Count < 2) return null;
+        var named = candidates.Where(i => ContextNames.Any(n => f.Parameters[i].Name.Contains(n, StringComparison.OrdinalIgnoreCase))).ToList();
+        return named.Count == 1 ? named[0] : null;
+    }
+
     static readonly HashSet<string> KeptTypedefs =
     [
         "SkColor", "size_t", "ptrdiff_t", "intptr_t", "uintptr_t",
@@ -239,7 +256,7 @@ sealed class TypeResolver(ModelRegistry registry)
             {
                 var (ret, _) = Resolve(f.ReturnType, null);
                 var ps = f.Parameters.Select(p => Resolve(p.Type, null).Item1).ToList();
-                return (new TFnPtr(ret, ps, f.GetDisplayName()), false);
+                return (new TFnPtr(ret, ps, f.GetDisplayName()) { NamedContext = NamedContext(f, ps) }, false);
             }
             case CppTemplateParameterType or CppUnexposedType when TemplateArgs != null && TemplateArgs.TryGetValue(TemplateParameterName(type), out var arg):
             {

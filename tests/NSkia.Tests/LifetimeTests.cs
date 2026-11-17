@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
 using NSkia.Runtime;
 
@@ -215,5 +216,45 @@ public class InterningTests
         Assert.Equal(SkFontMgr.Default.CountFamilies(), fonts.CountFamilies());
         using var typeface = fonts.LegacyMakeTypeface((string?)null, new SkFontStyle());
         Assert.NotNull(typeface);
+    }
+}
+
+public class ReleaseProcTests
+{
+    [Fact]
+    public unsafe void Install_pixels_release_proc_gets_its_state_and_the_pixels()
+    {
+        var pixels = NativeMemory.Alloc(16 * 16 * 4);
+        var state = new object();
+        object? releasedState = null;
+        nint releasedPixels = 0;
+        using (var bitmap = new SkBitmap())
+        {
+            Assert.True(bitmap.InstallPixels(SkImageInfo.MakeN32Premul(16, 16), (nint)pixels, 64, state, (s, p) =>
+            {
+                releasedState = s;
+                releasedPixels = p;
+            }));
+        }
+
+        Assert.Same(state, releasedState);
+        Assert.Equal((nint)pixels, releasedPixels);
+        NativeMemory.Free(pixels);
+    }
+
+    [Fact]
+    public unsafe void Wrap_pixels_release_proc_gets_its_state_and_the_pixels()
+    {
+        var pixels = NativeMemory.Alloc(16 * 16 * 4);
+        var state = new object();
+        object? releasedState = null;
+        nint releasedPixels = 0;
+        using (var surface = SkSurfaces.WrapPixels(SkImageInfo.MakeN32Premul(16, 16), (nint)pixels, 64, state,
+                   (s, p) => { releasedState = s; releasedPixels = p; }, null))
+            surface!.Canvas.Clear(SkColors.Red);
+
+        Assert.Same(state, releasedState);
+        Assert.Equal((nint)pixels, releasedPixels);
+        NativeMemory.Free(pixels);
     }
 }

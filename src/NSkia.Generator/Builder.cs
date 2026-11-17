@@ -423,7 +423,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         }
         var oneShot = (p.Name + " " + p.Type.GetDisplayName()).Contains("release", StringComparison.OrdinalIgnoreCase);
         // The context is a void*; a const void* is data (SkCodecs::Decoder::isFormat).
-        var ctx = fnType.Params.Select((a, i) => (a, i)).Where(x => x.a is TPtr { Elem: TVoid, ConstElem: false }).Select(x => x.i).DefaultIfEmpty(-1).First();
+        var ctx = fnType.NamedContext ?? fnType.Params.Select((a, i) => (a, i)).Where(x => x.a is TPtr { Elem: TVoid, ConstElem: false }).Select(x => x.i).DefaultIfEmpty(-1).First();
         if (fnType.Params.Any(Callbacks.NeedsConversion) && (ctx != 0 || fnType.Ret is not TVoid) || Callbacks.NeedsConversion(fnType.Ret) || _staticFieldCallback && ctx < 0)
         {
             // No leading context, or a converted result: a C++ trampoline per binding site keeps the C# dispatcher in a
