@@ -158,6 +158,18 @@ public abstract unsafe class SkObject : IDisposable
     }
 
     /// <summary>
+    /// The handle of a ref-counted object with one new reference for native code that takes it (an <c>sk_sp</c> a
+    /// callback returns). Zero for null.
+    /// </summary>
+    public static nint AddRef(SkRefCntObject? o)
+    {
+        var handle = HandleOrNull(o);
+        if (handle != 0) Interop.Native.Runtime.SkRefCnt_ref(handle);
+        GC.KeepAlive(o);
+        return handle;
+    }
+
+    /// <summary>
     /// Hands the native object to native code, which takes ownership: returns its handle (zero for null) and marks the
     /// wrapper consumed. A C# implementation of a Skia interface uses it to return a new object.
     /// </summary>

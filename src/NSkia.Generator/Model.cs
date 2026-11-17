@@ -75,6 +75,9 @@ sealed class ClassModel : TypeModel
     public bool IsPolymorphic { get; set; }
     public bool IsCopyable { get; set; }
     public bool IsCopyAssignable { get; set; }
+
+    /// <summary>Has a public move constructor (a move-only type can still be returned by value).</summary>
+    public bool IsMovable { get; set; }
     public bool IsTriviallyCopyable { get; set; }
     public bool HasPublicDestructor { get; set; } = true;
     public bool HasPublicDefaultCtor { get; set; }

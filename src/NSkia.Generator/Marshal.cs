@@ -38,6 +38,9 @@ sealed class ParamPlan
     /// <summary>The parameter is the count of a preceding span and has no C# parameter of its own.</summary>
     public bool Hidden { get; set; }
 
+    /// <summary>A callback without a context whose delegate is kept in a static field (a process-wide factory).</summary>
+    public bool IsStaticCallback { get; set; }
+
     /// <summary>A C callback with owned arguments: the nskia::c_trampoline type that adapts it (its context is rewrapped).</summary>
     public string? Trampoline { get; set; }
 
@@ -110,8 +113,8 @@ static class Marshal
     public const string Rt = "global::NSkia.Runtime";
 
     static string CsStruct(ClassModel c) => c.CsFullName;
-    static string Twin(ClassModel c) => "nskia_" + c.CIdent;
-    static string CsTwin(ClassModel c) => "global::NSkia.Interop." + c.CsName + "Twin";
+    public static string Twin(ClassModel c) => "nskia_" + c.CIdent;
+    public static string CsTwin(ClassModel c) => "global::NSkia.Interop." + c.CsName + "Twin";
 
     public static bool IsElementBlittable(TRef t) => t switch
     {
@@ -200,6 +203,20 @@ static class Marshal
             case TRRef rr when rr.Elem is not TLRef and not TRRef:
             {
                 // T&&: marshal T, then move the temporary (or the copy on the C# side) into the call.
+                if (rr.Elem is TClass { Class: { Kind: ClassKind.Owned, IsMovable: true, IsAbstract: false } mo })
+                {
+                    // T&& of a move-only object: its contents move into the call; the wrapper keeps the moved-from object.
+                    RequireBound(mo);
+                    var mp = new ParamPlan { Name = Naming.Param(cppName, index), Index = index };
+                    mp.CParams.Add(($"{mo.CppName}*", "p" + index));
+                    mp.CppArg = $"std::move(*p{index})";
+                    mp.RawParams.Add(("nint", mp.Name));
+                    mp.PubType = mo.CsFullName;
+                    mp.RawArgs.Add(WrapperHandle(mp.Name, false));
+                    mp.CsPost.Add($"global::System.GC.KeepAlive({mp.Name});");
+                    mp.IsWrapper = true;
+                    return mp;
+                }
                 if (rr.Elem is TClass { Class.Kind: not (ClassKind.ValueClass or ClassKind.Blittable or ClassKind.Mirror) } oc)
                     throw new UnsupportedException("rvalue reference to " + oc.Class.CppName);
                 var moved = Param(rr.Elem, cppName, index, defaultExpr, csDefaultHint);
@@ -378,6 +395,16 @@ static class Marshal
                 plan.RawArgs.Add($"&__o{plan.Index}");
                 plan.CsPost.Add($"{name} = {rc.CsFullName}.{(rc.Kind == ClassKind.Interned ? "Intern" : "Adopt")}(__o{plan.Index});");
                 plan.Alloc = "wrapper";
+                return;
+            case TPtr { Elem: TVoid }:
+                // An array of opaque pointers (per-plane contexts): nint values.
+                plan.CParams.Add(($"void*{(ptr.ConstElem ? " const" : "")}*", c));
+                plan.CppArg = c;
+                plan.RawParams.Add(("nint*", name));
+                plan.PubType = "global::System.ReadOnlySpan<nint>";
+                plan.CsFixed.Add($"fixed (nint* __p{plan.Index} = {name})");
+                plan.RawArgs.Add($"__p{plan.Index}");
+                plan.RawOmitArgs = ["null"];
                 return;
             case TTemplate { Kind: "vector" or "tarray" } vt when !ptr.ConstElem && IsElementBlittable(vt.Arg0):
             {
@@ -568,6 +595,60 @@ static class Marshal
                 var elem = t.Arg0;
                 var isConst = t.ArgConst[0] || t.Kind == "vector";
                 var cppT = t.Kind == "span" ? $"SkSpan<{(t.ArgConst[0] ? "const " : "")}{elem.Cpp}>" : $"std::vector<{elem.Cpp}>";
+                if (elem is TTemplate { Kind: "span", Arg0: TTemplate { Kind: "sk_sp", Arg0: TClass { Class: { IsRefCounted: true } ic } } } && isConst && t.Kind == "span")
+                {
+                    // A span of spans of ref-counted objects (PrecompileChildOptions): arrays of wrappers, flattened
+                    // into one handle array and one length array.
+                    RequireBound(ic);
+                    plan.CParams.Add(($"{ic.CppName}* const*", c));
+                    plan.CParams.Add(("const size_t*", c + "_lens"));
+                    plan.CParams.Add(("size_t", c + "_n"));
+                    plan.CppPre.Add($"std::vector<nskia::sp_array<{ic.CppName}>> __a{plan.Index}; std::vector<SkSpan<const sk_sp<{ic.CppName}>>> __s{plan.Index}; " +
+                                    $"for (size_t __i = 0, __o = 0; __i < {c}_n; __o += {c}_lens[__i++]) __a{plan.Index}.emplace_back({c} + __o, {c}_lens[__i]); " +
+                                    $"for (auto& __e : __a{plan.Index}) __s{plan.Index}.emplace_back(__e.data(), __e.size());");
+                    plan.CppArg = $"SkSpan<const SkSpan<const sk_sp<{ic.CppName}>>>(__s{plan.Index})";
+                    plan.RawParams.Add(("nint*", name));
+                    plan.RawParams.Add(("nuint*", name + "Lengths"));
+                    plan.RawParams.Add(("nuint", name + "Length"));
+                    plan.PubType = $"global::System.ReadOnlySpan<{ic.CsFullName}[]>";
+                    plan.CsPre.Add($"var __total{plan.Index} = 0; foreach (var __e in {name}) __total{plan.Index} += __e.Length;");
+                    plan.CsPre.Add($"var __h{plan.Index} = new nint[__total{plan.Index}]; var __l{plan.Index} = new nuint[{name}.Length];");
+                    plan.CsPre.Add($"for (int __i = 0, __o = 0; __i < {name}.Length; __i++) {{ __l{plan.Index}[__i] = (nuint){name}[__i].Length; foreach (var __w in {name}[__i]) __h{plan.Index}[__o++] = {Rt}.SkObject.HandleOrNull(__w); }}");
+                    plan.CsFixed.Add($"fixed (nint* __p{plan.Index} = __h{plan.Index})");
+                    plan.CsFixed.Add($"fixed (nuint* __pl{plan.Index} = __l{plan.Index})");
+                    plan.RawArgs.Add($"__p{plan.Index}");
+                    plan.RawArgs.Add($"__pl{plan.Index}");
+                    plan.RawArgs.Add($"(nuint){name}.Length");
+                    plan.RawOmitArgs = ["null", "null", "0"];
+                    plan.CsPost.Add($"foreach (var __e in {name}) foreach (var __w in __e) global::System.GC.KeepAlive(__w);");
+                    plan.Alloc = "array";
+                    return;
+                }
+                if (elem is TTemplate { Kind: "pair", Args: [TTemplate { Kind: "sk_sp", Arg0: TClass { Class: { IsRefCounted: true } fc } }, TTemplate { Kind: "sk_sp", Arg0: TClass { Class: { IsRefCounted: true } pc2 } }] } && isConst)
+                {
+                    // A span of pairs of ref-counted objects: two handle arrays.
+                    RequireBound(fc);
+                    RequireBound(pc2);
+                    plan.CParams.Add(($"{fc.CppName}* const*", c + "_first"));
+                    plan.CParams.Add(($"{pc2.CppName}* const*", c + "_second"));
+                    plan.CParams.Add(("size_t", c + "_n"));
+                    plan.CppPre.Add($"std::vector<std::pair<sk_sp<{fc.CppName}>, sk_sp<{pc2.CppName}>>> __v{plan.Index}; for (size_t __i = 0; __i < {c}_n; ++__i) __v{plan.Index}.emplace_back(sk_ref_sp({c}_first[__i]), sk_ref_sp({c}_second[__i]));");
+                    plan.CppArg = t.Kind == "span" ? $"{cppT}(__v{plan.Index})" : $"__v{plan.Index}";
+                    plan.RawParams.Add(("nint*", name + "First"));
+                    plan.RawParams.Add(("nint*", name + "Second"));
+                    plan.RawParams.Add(("nuint", name + "Length"));
+                    plan.PubType = $"global::System.ReadOnlySpan<({fc.CsFullName}? First, {pc2.CsFullName}? Second)>";
+                    plan.CsPre.Add($"var __f{plan.Index} = new nint[{name}.Length]; var __g{plan.Index} = new nint[{name}.Length];");
+                    plan.CsPre.Add($"for (var __i = 0; __i < {name}.Length; __i++) {{ __f{plan.Index}[__i] = {Rt}.SkObject.HandleOrNull({name}[__i].First); __g{plan.Index}[__i] = {Rt}.SkObject.HandleOrNull({name}[__i].Second); }}");
+                    plan.CsFixed.Add($"fixed (nint* __pf{plan.Index} = __f{plan.Index})");
+                    plan.CsFixed.Add($"fixed (nint* __pg{plan.Index} = __g{plan.Index})");
+                    plan.RawArgs.Add($"__pf{plan.Index}");
+                    plan.RawArgs.Add($"__pg{plan.Index}");
+                    plan.RawArgs.Add($"(nuint){name}.Length");
+                    plan.CsPost.Add($"foreach (var __e in {name}) {{ global::System.GC.KeepAlive(__e.First); global::System.GC.KeepAlive(__e.Second); }}");
+                    plan.Alloc = "array";
+                    return;
+                }
                 if (elem is TClass { Class: { Kind: ClassKind.Mirror } mc } && isConst)
                 {
                     // Mirror structs (SkColorInfo): their twins, converted into a native array for the call.
@@ -991,6 +1072,15 @@ static class Marshal
                 plan.CsReturn = "ref *__r";
                 return plan;
             }
+            case TPtr { Elem: TFnPtr }:
+                // A function pointer (the previous factory a setter returns): its address.
+                plan.CRet = "void*";
+                plan.CppBody = call => $"return reinterpret_cast<void*>({call});";
+                plan.RawRet = "nint";
+                plan.PubType = "nint";
+                plan.CsCall = call => $"var __r = {call};";
+                plan.CsReturn = "__r";
+                return plan;
             case TPtr { Elem: TOpaque o } ptr:
                 plan.CRet = "void*";
                 plan.CppBody = call => $"return const_cast<void*>(static_cast<const void*>({call}));";
@@ -1144,6 +1234,20 @@ static class Marshal
             plan.Wrapper = cls;
             plan.OwningWrapper = true;
             plan.IsValueCopy = true;
+            return;
+        }
+        if (cls.Kind is ClassKind.ValueClass or ClassKind.Owned && !byRef && cls.IsMovable && cls.HasPublicDestructor && !cls.IsAbstract)
+        {
+            // A move-only object returned by value: moved into a heap object that C# owns.
+            plan.CRet = $"{cls.CppName}*";
+            plan.CppBody = call => $"return new {cls.CppName}({call});";
+            plan.RawRet = "nint";
+            plan.PubType = cls.CsFullName;
+            plan.CsCall = call => $"var __r = {call};";
+            plan.CsReturn = $"{cls.CsFullName}.Adopt(__r)!";
+            plan.Alloc = "wrapper";
+            plan.Wrapper = cls;
+            plan.OwningWrapper = true;
             return;
         }
         throw new UnsupportedException($"{cls.CppName} returned by value");

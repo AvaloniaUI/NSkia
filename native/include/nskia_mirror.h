@@ -68,4 +68,15 @@ inline void to_twin(const SkPixmap& pixmap, nskia_SkPixmap* out) {
     out->rowBytes = pixmap.rowBytes();
 }
 
+// A twin made from a value, for passing its address within one expression (director arguments).
+template <typename Twin, typename S>
+inline Twin make_twin(const S& s) {
+    Twin t{};
+    to_twin(s, &t);
+    return t;
+}
+
+template <typename T>
+inline T& as_lvalue(T&& t) { return t; }
+
 }  // namespace nskia

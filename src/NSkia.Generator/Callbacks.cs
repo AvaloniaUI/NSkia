@@ -39,6 +39,16 @@ sealed class CallbackSig
     public string UnmanagedType => $"delegate* unmanaged<{string.Join(", ", NativeArgs.Select(Callbacks.RawType).Append(Callbacks.RawType(Ret)))}>";
 }
 
+/// <summary>A callback without a context argument, bound at one site (a function parameter or a field).</summary>
+sealed class StaticCallbackSig
+{
+    public required string Id { get; init; }
+    public required string Site { get; init; }
+    public required TRef Ret { get; init; }
+    public required List<TRef> Args { get; init; }
+    public string ClassName => "StaticCallback_" + Id;
+}
+
 static class Callbacks
 {
     /// <summary>C# type of a callback argument in the unmanaged signature.</summary>
@@ -48,6 +58,8 @@ static class Callbacks
         TPrim p => p.IsBool ? "byte" : p.CsRaw,
         TEnum e => e.Enum.CsFullName,
         TPtr { Elem: TPrim { IsChar: true }, ConstElem: true } => "byte*",
+        TLRef { Elem: TTemplate { Kind: "string" }, ConstElem: true } => "byte*",
+        TLRef { Elem: TTemplate { Kind: "vector" }, ConstElem: true } => $"{Marshal.Rt}.NativeSpan",
         TPtr or TLRef or TRRef or TArray => "nint",
         TClass { Class.Kind: ClassKind.Blittable } c => c.Class.CsFullName,
         TTemplate { Kind: "unique_ptr" or "sk_sp", Arg0: TClass { Class.IsBound: true } } => "nint",
@@ -58,7 +70,7 @@ static class Callbacks
     static ClassModel? Owned(TRef t) => t is TTemplate { Kind: "unique_ptr" or "sk_sp", Arg0: TClass { Class: var c } } ? c : null;
 
     /// <summary>True when the native callback must go through nskia::cb_arg (an argument C# cannot take as is).</summary>
-    public static bool NeedsConversion(TRef t) => Owned(t) != null;
+    public static bool NeedsConversion(TRef t) => Owned(t) != null || t is TLRef { Elem: TTemplate { Kind: "string" or "vector" }, ConstElem: true };
 
     /// <summary>C# type of a callback argument in the managed delegate.</summary>
     public static string PubType(TRef t) => t switch
@@ -67,6 +79,7 @@ static class Callbacks
         TPrim p when p.IsSkColor => "global::NSkia.SkColor",
         TPtr { Elem: TPrim { IsChar: true }, ConstElem: true } => "nint",
         _ when Owned(t) is { } c => c.CsFullName + "?",
+        TLRef { Elem: TTemplate { Kind: "string" } } => "string",
         _ => RawType(t),
     };
 
@@ -74,6 +87,7 @@ static class Callbacks
     {
         _ when Owned(t) is { Kind: ClassKind.Interned } c => $"{c.CsFullName}.Intern({expr})",
         _ when Owned(t) is { } c => $"{c.CsFullName}.Adopt({expr})",
+        TLRef { Elem: TTemplate { Kind: "string" } } => $"{Marshal.Rt}.NativeString.FromUtf8({expr}) ?? \"\"",
         TPrim p when p.IsBool => $"{expr} != 0",
         TPrim p when p.IsSkColor => $"new global::NSkia.SkColor({expr})",
         TPtr { Elem: TPrim { IsChar: true }, ConstElem: true } => $"(nint){expr}",
@@ -82,6 +96,8 @@ static class Callbacks
 
     static string ToRaw(TRef t, string expr) => t switch
     {
+        TTemplate { Kind: "sk_sp" } => $"{Marshal.Rt}.SkObject.AddRef({expr})",
+        _ when Owned(t) != null => $"{Marshal.Rt}.SkObject.Release({expr})",
         TPrim p when p.IsBool => $"{expr} ? (byte)1 : (byte)0",
         TPrim p when p.IsSkColor => $"{expr}.Value",
         TPtr { Elem: TPrim { IsChar: true }, ConstElem: true } => $"(byte*){expr}",
@@ -101,7 +117,47 @@ static class Callbacks
         }
     }
 
-    public static string Emit(IEnumerable<CallbackSig> sigs)
+    /// <summary>True for a callback result C# can hand over: a <c>std::unique_ptr</c> of a bound class.</summary>
+    public static bool IsReturnConvertible(TRef t) => t is TTemplate { Kind: "unique_ptr", Arg0: TClass { Class: { IsObject: true, IsBound: true } } }
+        or TTemplate { Kind: "sk_sp", Arg0: TClass { Class: { IsRefCounted: true, IsNVRefCnt: false, IsBound: true } } };
+
+    /// <summary>The handler class of a callback without a context: its delegate is kept in a static field.</summary>
+    public static void EmitStatic(StringBuilder sb, StaticCallbackSig s)
+    {
+        var args = s.Args.Select((t, i) => (Type: t, Index: i)).ToList();
+        var pubArgs = args.Select(a => PubType(a.Type)).ToList();
+        var del = s.Ret is TVoid
+            ? (pubArgs.Count == 0 ? "global::System.Action" : $"global::System.Action<{string.Join(", ", pubArgs)}>")
+            : $"global::System.Func<{string.Join(", ", pubArgs.Append(PubType(s.Ret)))}>";
+        var rawRet = s.Ret is TVoid ? "void" : RawType(s.Ret);
+        sb.AppendLine($"    /// <summary>Handler of a native callback without a context ({Xml(s.Site)}). Setting it replaces the previous one.</summary>");
+        sb.AppendLine($"    public static unsafe class {s.ClassName}");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        /// <summary>The delegate the native callback calls.</summary>");
+        sb.AppendLine($"        public static {del}? Handler;");
+        sb.AppendLine();
+        sb.AppendLine("        [global::System.Runtime.InteropServices.UnmanagedCallersOnly]");
+        sb.AppendLine($"        static {rawRet} Dispatch({string.Join(", ", args.Select(a => $"{RawType(a.Type)} a{a.Index}"))})");
+        sb.AppendLine("        {");
+        sb.AppendLine("            try");
+        sb.AppendLine("            {");
+        var invoke = $"Handler!({string.Join(", ", args.Select(a => ToPub(a.Type, $"a{a.Index}")))})";
+        sb.AppendLine(s.Ret is TVoid ? $"                {invoke};" : $"                return {ToRaw(s.Ret, invoke)};");
+        sb.AppendLine("            }");
+        sb.AppendLine("            catch (global::System.Exception ex)");
+        sb.AppendLine("            {");
+        sb.AppendLine("                NSkiaRuntime.ReportCallbackException(ex);");
+        if (s.Ret is not TVoid) sb.AppendLine("                return default;");
+        sb.AppendLine("            }");
+        sb.AppendLine("        }");
+        sb.AppendLine();
+        sb.AppendLine("        /// <summary>The dispatcher, for the native function pointer argument.</summary>");
+        sb.AppendLine($"        public static void* DispatchPointer => (void*)(delegate* unmanaged<{string.Join(", ", args.Select(a => RawType(a.Type)).Append(rawRet))}>)&Dispatch;");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+    }
+
+    public static string Emit(IEnumerable<CallbackSig> sigs, IEnumerable<StaticCallbackSig>? statics = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("// <auto-generated/> Generated by NSkia.Generator. Do not edit.");
@@ -176,6 +232,7 @@ static class Callbacks
             sb.AppendLine("    }");
             sb.AppendLine();
         }
+        foreach (var st in (statics ?? []).OrderBy(x => x.Id, StringComparer.Ordinal)) EmitStatic(sb, st);
         sb.AppendLine("}");
         return sb.ToString();
     }

@@ -37,7 +37,7 @@ sealed class CsEmitter(BindingConfig config, ModelRegistry registry, Builder bui
         }
         common.AppendLine("}");
         files["Common.g.cs"] = common.ToString();
-        files["Callbacks.g.cs"] = Callbacks.Emit(builder.CallbackSigs.Values);
+        files["Callbacks.g.cs"] = Callbacks.Emit(builder.CallbackSigs.Values, builder.StaticCallbacks.Values);
         return files;
     }
 

@@ -80,7 +80,8 @@
   // Interfaces that C# can implement: a Managed<Name> class whose virtual methods Skia calls.
   "directors": [
     "skottie::PropertyObserver", "skottie::Logger", "skottie::MarkerObserver",
-    "skresources::ResourceProvider", "SkDrawable", "SkStream", "SkStreamAsset", "SkWStream"
+    "skresources::ResourceProvider", "SkDrawable", "SkStream", "SkStreamAsset", "SkWStream",
+    "SkImageGenerator", "SkOpenTypeSVGDecoder", "SkCodec"
   ],
   // Methods that drain the deferred release queue first: they run on the thread that owns the GPU context.
   "drainReleaseQueue": [

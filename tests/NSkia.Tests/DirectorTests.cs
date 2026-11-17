@@ -168,3 +168,189 @@ public class DirectorTests
         Assert.Equal((nuint)output.Length, writer.Native.BytesWritten);
     }
 }
+
+public class TypefaceRegisterTests
+{
+    static uint Tag(string s) => (uint)(s[0] << 24 | s[1] << 16 | s[2] << 8 | s[3]);
+
+    [Fact]
+    public void Registered_csharp_factory_decodes_an_unknown_typeface_id()
+    {
+        using var data = SkData.FromSpan(File.ReadAllBytes(Path.Combine(TestAssets.FontsDir, "DejaVuSans.ttf")));
+        using var original = SkFontMgr.Default.MakeFromData(data) ?? throw new InvalidOperationException();
+        using var serialized = original.Serialize(SkTypeface.SerializeBehavior.DoIncludeData) ?? throw new InvalidOperationException();
+        var bytes = serialized.ByteSpan.ToArray();
+
+        // Replace the platform's factory id with one that no platform decodes.
+        var patched = false;
+        foreach (var known in new[] { "free", "ctxt", "dwrt", "font" })
+        {
+            var tag = BitConverter.GetBytes(Tag(known));
+            var at = bytes.AsSpan().IndexOf(tag);
+            if (at < 0) continue;
+            BitConverter.GetBytes(Tag("nskt")).CopyTo(bytes, at);
+            patched = true;
+            break;
+        }
+        Assert.True(patched);
+
+        var calls = 0;
+        SkTypeface.Register(Tag("nskt"), (stream, arguments) =>
+        {
+            calls++;
+            using var args = SkFontArguments.Borrow(arguments, null)!;
+            return SkFontMgr.Default.MakeFromStream(stream, args);
+        });
+        using var input = SkMemoryStream.MakeCopy(bytes) ?? throw new InvalidOperationException();
+        using var typeface = SkTypeface.MakeDeserialize(input, null, 0);
+        Assert.Equal(1, calls);
+        Assert.NotNull(typeface);
+        using var name = new SkString();
+        typeface.GetFamilyName(name);
+        Assert.Equal("DejaVu Sans", name.CStr());
+    }
+}
+
+public unsafe class PluginTests
+{
+    static void Fill(SkImageInfo info, nint pixels, nuint rowBytes, byte r, byte g, byte b)
+    {
+        var bgra = info.ColorType == SkColorType.BGRA_8888;
+        for (var y = 0; y < info.Height; y++)
+        {
+            var row = (byte*)pixels + (nuint)y * rowBytes;
+            for (var x = 0; x < info.Width; x++)
+            {
+                row[x * 4 + 0] = bgra ? b : r;
+                row[x * 4 + 1] = g;
+                row[x * 4 + 2] = bgra ? r : b;
+                row[x * 4 + 3] = 255;
+            }
+        }
+    }
+
+    sealed class BlueGenerator() : ManagedSkImageGenerator(new SkImageInfo(4, 4, SkColorType.RGBA_8888, SkAlphaType.Premul, null), 0)
+    {
+        public int Calls;
+
+        protected override bool OnGetPixels(SkImageInfo info, nint pixels, nuint rowBytes)
+        {
+            Calls++;
+            Fill(info, pixels, rowBytes, 0, 0, 255);
+            return true;
+        }
+    }
+
+    [Fact]
+    public void Image_generator_supplies_pixels()
+    {
+        var generator = new BlueGenerator();
+        using var image = SkImages.DeferredFromGenerator(generator.Native) ?? throw new InvalidOperationException();
+        var rgba = Golden.ReadRgba(image);
+        Assert.Equal(new byte[] { 0, 0, 255, 255 }, rgba[..4]);
+        Assert.True(generator.Calls > 0);
+    }
+
+    [Fact]
+    public void Encoded_data_factory_makes_images_from_custom_data()
+    {
+        var magic = "NSKIAGEN"u8.ToArray();
+        SkGraphics.SetImageGeneratorFromEncodedDataFactory(data =>
+            data != null && data.ByteSpan.StartsWith(magic) ? new BlueGenerator().Native : null);
+        try
+        {
+            using var data = SkData.FromSpan(magic);
+            using var image = SkImages.DeferredFromEncodedData(data) ?? throw new InvalidOperationException();
+            Assert.Equal(4, image.Width);
+            Assert.Equal(new byte[] { 0, 0, 255, 255 }, Golden.ReadRgba(image)[..4]);
+        }
+        finally
+        {
+            SkGraphics.SetImageGeneratorFromEncodedDataFactory((Func<SkData?, SkImageGenerator?>?)null);
+        }
+    }
+
+    sealed class GreenCodec(SkStream? stream)
+        : ManagedSkCodec(SkEncodedInfo.Make(3, 2, SkEncodedInfo.Color.RGBA, SkEncodedInfo.Alpha.Unpremul, 8), skcms_PixelFormat.skcms_PixelFormat_RGBA_8888, stream)
+    {
+        protected override SkEncodedImageFormat OnGetEncodedFormat() => SkEncodedImageFormat.PNG;
+
+        protected override SkCodec.Result OnGetPixels(SkImageInfo info, nint pixels, nuint rowBytes, SkCodec.Options arg3, nint arg4)
+        {
+            Fill(info, pixels, rowBytes, 0, 255, 0);
+            return SkCodec.Result.Success;
+        }
+    }
+
+    [Fact]
+    public void Registered_csharp_codec_decodes_its_format()
+    {
+        using var decoder = new SkCodecs.Decoder { Id = "nskia-test" };
+        decoder.SetIsFormat((data, length) => length >= 7 && new ReadOnlySpan<byte>((void*)data, 7).SequenceEqual("NSKCDC1"u8));
+        decoder.SetMakeFromStream((stream, result, _) =>
+        {
+            *(SkCodec.Result*)result = SkCodec.Result.Success;
+            return new GreenCodec(stream).Native;
+        });
+        Assert.Equal("nskia-test", decoder.Id);
+        SkCodecs.Register(decoder);
+        using var data = SkData.FromSpan("NSKCDC1 payload"u8);
+        using var codec = SkCodec.MakeFromData(data) ?? throw new InvalidOperationException();
+        Assert.Equal(3, codec.Info.Width);
+        var (image, result) = codec.GetImage();
+        using (image)
+        {
+            Assert.Equal(SkCodec.Result.Success, result);
+            Assert.Equal(new byte[] { 0, 255, 0, 255 }, Golden.ReadRgba(image!)[..4]);
+        }
+    }
+
+    [Fact]
+    public void Open_type_svg_decoder_factory_round_trips()
+    {
+        var previous = SkGraphics.GetOpenTypeSVGDecoderFactory();
+        SkGraphics.SetOpenTypeSVGDecoderFactory((data, length) => null);
+        Assert.NotEqual(0, SkGraphics.GetOpenTypeSVGDecoderFactory());
+        SkGraphics.SetOpenTypeSVGDecoderFactory((delegate* unmanaged<nint, nuint, nint>)previous);
+        Assert.Equal(previous, SkGraphics.GetOpenTypeSVGDecoderFactory());
+    }
+}
+
+public class LargerShapeTests
+{
+    [Fact]
+    public void Alternate_images_round_trip_as_wrappers()
+    {
+        using var toneMap = new NSkia.Hdr.AdaptiveGlobalToneMap.HeadroomAdaptiveToneMap();
+        using var a = new NSkia.Hdr.AdaptiveGlobalToneMap.AlternateImage { HdrHeadroom = 1.5f };
+        using var b = new NSkia.Hdr.AdaptiveGlobalToneMap.AlternateImage { HdrHeadroom = 3f };
+        toneMap.AlternateImages = [a, b];
+        var images = toneMap.AlternateImages;
+        Assert.Equal(2, images.Length);
+        Assert.Equal(3f, images[1].HdrHeadroom);
+    }
+
+    [Fact]
+    public void Precompile_takes_spans_of_child_options_and_color_space_pairs()
+    {
+        using var result = SkRuntimeEffect.MakeForShader("uniform shader child; half4 main(float2 p) { return child.eval(p); }");
+        var effect = result.Effect ?? throw new InvalidOperationException();
+        using (var color = NSkia.Gpu.Graphite.PrecompileShaders.Color() ?? throw new InvalidOperationException())
+        {
+            using var shader = NSkia.Gpu.Graphite.PrecompileRuntimeEffects.MakePrecompileShader(effect, [[color]]);
+            Assert.NotNull(shader);
+            using var explicitSpace = NSkia.Gpu.Graphite.PrecompileShaders.WorkingColorSpaceExplicit([color], [(SkColorSpace.SRGB, SkColorSpace.SRGB)]);
+            Assert.NotNull(explicitSpace);
+        }
+    }
+
+    [Fact]
+    public void Device_lost_proc_installs_a_trampoline_and_its_context()
+    {
+        if (OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() || OperatingSystem.IsBrowser()) Assert.Skip("no Vulkan in this archive");
+        using var context = new NSkia.Gpu.Vulkan.VulkanBackendContext();
+        context.SetDeviceLostProc(0, (_, description, addresses, vendors, data) => { });
+        Assert.NotEqual(0, context.GetDeviceLostProc());
+        Assert.NotEqual(0, context.DeviceLostContext);
+    }
+}

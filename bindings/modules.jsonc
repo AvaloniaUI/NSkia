@@ -54,7 +54,7 @@
         "include/ports/SkFontMgr_android.h", "include/ports/SkFontMgr_android_ndk.h",
         "include/ports/SkFontConfigInterface.h", "include/ports/SkFontMgr_FontConfigInterface.h",
         "include/android/SkAnimatedImage.h",
-        "include/utils/*.h", "modules/skcms/src/skcms_public.h", "include/private/SkHdrMetadata.h"
+        "include/utils/*.h", "modules/skcms/src/skcms_public.h", "include/private/SkHdrMetadata.h", "include/private/SkEncodedInfo.h"
       ]
     },
     "ganesh": {

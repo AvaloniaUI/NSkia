@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -40,6 +41,12 @@ struct nskia_string {
     const void* data;
     size_t length;
     int32_t utf16;
+};
+
+// A view of contiguous elements owned by native code, valid during a callback.
+struct nskia_span {
+    const void* data;
+    size_t length;
 };
 
 // A heap copy of a std::vector of blittable elements. C# copies it, then calls nskia_vector_free.
@@ -202,6 +209,48 @@ template <typename T>
 struct cb_arg<sk_sp<T>> {
     using type = T*;
     static T* to(sk_sp<T> p) { return p.release(); }
+};
+template <>
+struct cb_arg<const std::string&> {
+    using type = const char*;
+    static const char* to(const std::string& s) { return s.c_str(); }
+};
+template <typename T>
+struct cb_arg<const std::vector<T>&> {
+    using type = nskia_span;
+    static nskia_span to(const std::vector<T>& v) { return {v.data(), v.size()}; }
+};
+
+// A callback result as C# returns it: a std::unique_ptr<T> is a T* that C# hands over.
+template <typename R>
+struct cb_ret {
+    using type = R;
+    static R from(R r) { return r; }
+};
+template <typename T>
+struct cb_ret<std::unique_ptr<T>> {
+    using type = T*;
+    static std::unique_ptr<T> from(T* p) { return std::unique_ptr<T>(p); }
+};
+template <typename T>
+struct cb_ret<sk_sp<T>> {
+    using type = T*;
+    static sk_sp<T> from(T* p) { return sk_sp<T>(p); }
+};
+
+// A C callback without a context argument (a process-wide factory): the C# dispatcher is kept in a static slot,
+// one per binding site, and invoke converts the arguments and the result.
+template <typename F, int Slot>
+struct static_trampoline;
+
+template <typename R, typename... A, int Slot>
+struct static_trampoline<R(A...), Slot> {
+    using callback = typename cb_ret<R>::type (*)(typename cb_arg<A>::type...);
+    static inline callback fn = nullptr;
+    static R invoke(A... args) {
+        if constexpr (std::is_void_v<R>) fn(cb_arg<A>::to(std::forward<A>(args))...);
+        else return cb_ret<R>::from(fn(cb_arg<A>::to(std::forward<A>(args))...));
+    }
 };
 
 // A C callback R(void* ctx, A...) whose arguments C# cannot take directly (unique_ptr, sk_sp). The thunk passes

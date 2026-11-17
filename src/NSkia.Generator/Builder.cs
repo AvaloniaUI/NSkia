@@ -53,6 +53,14 @@ sealed class CsMethod
 
 sealed class Builder(BindingConfig config, ModelRegistry registry)
 {
+    /// <summary>Callbacks without a context, by site id.</summary>
+    public Dictionary<string, StaticCallbackSig> StaticCallbacks { get; } = new(StringComparer.Ordinal);
+
+    MemberModel? _site;
+
+    /// <summary>Set while building a function pointer field: a callback without a context then gets a static slot.</summary>
+    bool _staticFieldCallback;
+
     /// <summary>The C# implementations of C++ interfaces, built after the members.</summary>
     public Directors? Directors { get; set; }
 
@@ -101,6 +109,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
     void BuildMember(MemberModel m)
     {
         _types.TemplateArgs = TypeResolver.TemplateArgsOf(m.Owner as ClassModel);
+        _site = m;
         switch (m.Kind)
         {
             case MemberKind.Field:
@@ -400,7 +409,8 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             _ => true,
         };
         if (!Spellable(fnType)) throw new UnsupportedException("callback with an unsupported type in its signature");
-        if (!Callbacks.IsSupported(fnType.Ret) && fnType.Ret is not TVoid || Callbacks.NeedsConversion(fnType.Ret) || fnType.Params.Any(a => !Callbacks.IsSupported(a)))
+        if (!Callbacks.IsSupported(fnType.Ret) && fnType.Ret is not TVoid || Callbacks.NeedsConversion(fnType.Ret) && !Callbacks.IsReturnConvertible(fnType.Ret)
+            || fnType.Params.Any(a => !Callbacks.IsSupported(a)))
         {
             // The signature has no C# unmanaged equivalent (for example an sk_sp return): pass the raw pointer.
             plan.CParams.Add(($"{fnType.Cpp}*", c));
@@ -412,11 +422,39 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             return plan;
         }
         var oneShot = (p.Name + " " + p.Type.GetDisplayName()).Contains("release", StringComparison.OrdinalIgnoreCase);
-        var ctx = fnType.Params.Select((a, i) => (a, i)).Where(x => x.a is TPtr { Elem: TVoid }).Select(x => x.i).DefaultIfEmpty(-1).First();
+        // The context is a void*; a const void* is data (SkCodecs::Decoder::isFormat).
+        var ctx = fnType.Params.Select((a, i) => (a, i)).Where(x => x.a is TPtr { Elem: TVoid, ConstElem: false }).Select(x => x.i).DefaultIfEmpty(-1).First();
+        if (fnType.Params.Any(Callbacks.NeedsConversion) && (ctx != 0 || fnType.Ret is not TVoid) || Callbacks.NeedsConversion(fnType.Ret) || _staticFieldCallback && ctx < 0)
+        {
+            // No leading context, or a converted result: a C++ trampoline per binding site keeps the C# dispatcher in a
+            // static slot, and the convenience overload keeps the delegate in a static field.
+            var site = (_site?.Signature ?? "") + ":" + p.Name;
+            var id = Naming.Hash8(site);
+            var slot = Convert.ToInt32(id[..7], 16);
+            var sTramp = $"nskia::static_trampoline<{fnType.Cpp}, {slot}>";
+            var sSig = new StaticCallbackSig { Id = id, Site = site, Ret = fnType.Ret, Args = fnType.Params.ToList() };
+            StaticCallbacks[id] = sSig;
+            var rawTypes = fnType.Params.Select(Callbacks.RawType).Append(fnType.Ret is TVoid ? "void" : Callbacks.RawType(fnType.Ret));
+            plan.CParams.Add(($"{sTramp}::callback", c));
+            plan.CppArg = $"({sTramp}::fn = {c}, {c} ? &{sTramp}::invoke : nullptr)";
+            plan.RawParams.Add(("void*", name));
+            plan.PubParams = [("", $"delegate* unmanaged<{string.Join(", ", rawTypes)}>", name, null)];
+            plan.RawArgs.Add($"(void*){name}");
+            plan.RawOmitArgs = ["null"];
+            plan.IsStaticCallback = true;
+            var sPub = fnType.Params.Select(Callbacks.PubType).ToList();
+            var sDel = fnType.Ret is TVoid
+                ? (sPub.Count == 0 ? "global::System.Action" : $"global::System.Action<{string.Join(", ", sPub)}>")
+                : $"global::System.Func<{string.Join(", ", sPub.Append(Callbacks.PubType(fnType.Ret)))}>";
+            plan.ConveniencePubParams = [("", sDel + "?", name, null)];
+            plan.ConvenienceCsPre.Add($"{Marshal.Rt}.{sSig.ClassName}.Handler = {name};");
+            plan.ConvenienceRawArgs = [$"{name} is null ? null : {Marshal.Rt}.{sSig.ClassName}.DispatchPointer"];
+            plan.Alloc = "delegate";
+            return plan;
+        }
         if (fnType.Params.Any(Callbacks.NeedsConversion))
         {
             // Owned arguments (unique_ptr, sk_sp) go through a one-shot C++ trampoline that converts them to pointers.
-            if (ctx != 0 || fnType.Ret is not TVoid) throw new UnsupportedException("callback with owned arguments and no leading context");
             var tramp = $"nskia::c_trampoline<{fnType.Cpp}>";
             var tSig = Sig(fnType.Ret, fnType.Params.ToList(), 0, oneShot: true);
             plan.CParams.Add(($"{tramp}::callback", c));
@@ -465,7 +503,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         for (var i = 0; i < ps.Count; i++)
         {
             var cb = ps[i];
-            if (cb.Callback == null || cb.Callback.NativeArgs.Count > 0 && cb.ConvenienceRawArgs is { Count: 3 }) continue;
+            if (cb.IsStaticCallback || cb.Callback == null || cb.Callback.NativeArgs.Count > 0 && cb.ConvenienceRawArgs is { Count: 3 }) continue;
             if (cb.ConveniencePubParams == null) continue;
             int? ctx = null;
             foreach (var j in new[] { i + 1, i - 1 })
@@ -1011,7 +1049,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             Emit(m, name, thunk, included, omitted, ret, useDefaults: false, cstringRaw: false, utf8Spans: true).IsPrimary = false;
         if (included.Any(p => p.TextEncoding != null && included.Contains(p.TextEncoding)))
             Emit(m, name, thunk, included, omitted, ret, useDefaults, cstringRaw: false, utf16Text: true).IsPrimary = false;
-        if (m.Kind != MemberKind.Constructor && included.Any(p => p.ConveniencePubParams != null && p.Callback != null))
+        if (m.Kind != MemberKind.Constructor && included.Any(p => p.ConveniencePubParams != null && (p.Callback != null || p.IsStaticCallback)))
         {
             var conv = Emit(m, name, thunk, included, omitted, ret, useDefaults: false, cstringRaw: false, convenience: true);
             conv.IsPrimary = false;
@@ -1403,15 +1441,101 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             };
             var getThunk = MakeFieldThunk(m, getRet, "_get_" + f.Name, call: $"self->{f.Name}", isGetter: true, null);
             Emit(m, "Get" + Naming.Field(f.Name), getThunk, [], [], getRet, false, false);
-            var fnPlan = CallbackParam(type, new CppParameter(f.Type, "callback"), 0);
+            _staticFieldCallback = true;
+            ParamPlan fnPlan;
+            try { fnPlan = CallbackParam(type, new CppParameter(f.Type, "callback"), 0); }
+            finally { _staticFieldCallback = false; }
+            var fnType0 = ((TPtr)type).Elem;
+            if (fnPlan.Trampoline != null)
+            {
+                // A callback field whose arguments need conversion (fDeviceLostProc): one setter installs the C++
+                // trampoline and its context in the paired context field (fDeviceLostContext).
+                // The context field has the type of the callback's first parameter, and only this callback uses it.
+                var fnDecl = Unqualified(f.Type) is CppTypedef td0 ? Unqualified(td0.ElementType) : Unqualified(f.Type);
+                var fnCpp = (fnDecl is CppPointerType pt ? pt.ElementType : fnDecl) as CppFunctionType;
+                var ctxType = fnCpp?.Parameters.FirstOrDefault()?.Type.GetDisplayName();
+                var ctxFields = owner.Cpp.Fields.Where(x => x.Type.GetDisplayName() == ctxType).ToList();
+                var sharing = owner.Cpp.Fields.Count(x => x != f && Unqualified(x.Type) is CppTypedef xt && Unqualified(xt.ElementType) is CppPointerType { ElementType: CppFunctionType xf }
+                                                          && xf.Parameters.FirstOrDefault()?.Type.GetDisplayName() == ctxType);
+                if (ctxFields.Count != 1 || sharing > 0)
+                {
+                    // No context of its own: a raw function pointer setter, as for any C callback field.
+                    var raw = new ParamPlan { Name = "callback", Index = 0 };
+                    raw.CParams.Add(($"{fnType0.Cpp}*", "p0"));
+                    raw.CppArg = "p0";
+                    raw.RawParams.Add(("void*", "callback"));
+                    raw.PubParams = [("", "nint", "callback", null)];
+                    raw.RawArgs.Add("(void*)callback");
+                    var rawThunk = MakeFieldThunk(m, new ReturnPlan(), "_set_" + f.Name, call: null, isGetter: false, raw);
+                    Emit(m, "Set" + Naming.Field(f.Name), rawThunk, [raw], [], new ReturnPlan(), false, false);
+                    return;
+                }
+                var ctxName = ctxFields[0].Name;
+                var tramp = fnPlan.Trampoline;
+                var sig = fnPlan.Callback!;
+                fnPlan.CParams.Add(("void*", "ctx"));
+                fnPlan.CppArg = $"p0 ? &{tramp}::invoke : nullptr; self->{ctxName} = {tramp}::make_ctx(p0, ctx)";
+                fnPlan.RawParams.Add(("nint", "context"));
+                fnPlan.PubParams = [fnPlan.PubParams![0], ("", "nint", "context", null)];
+                fnPlan.RawArgs.Add("context");
+                fnPlan.ConvenienceRawArgs = [$"{Marshal.Rt}.{sig.ClassName}.DispatchPointer", "__cb0"];
+                fnPlan.RawOmitArgs = null;
+                var tThunk = MakeFieldThunk(m, new ReturnPlan(), "_set_" + f.Name, call: null, isGetter: false, fnPlan);
+                var setName = "Set" + Naming.Field(f.Name);
+                Emit(m, setName, tThunk, [fnPlan], [], new ReturnPlan(), false, false);
+                var conv = Emit(m, setName, tThunk, [fnPlan], [], new ReturnPlan(), false, false, convenience: true);
+                conv.IsPrimary = false;
+                conv.Alloc = "delegate";
+                return;
+            }
             var setThunk = MakeFieldThunk(m, new ReturnPlan(), "_set_" + f.Name, call: null, isGetter: false, fnPlan);
             Emit(m, "Set" + Naming.Field(f.Name), setThunk, [fnPlan], [], new ReturnPlan(), false, false);
+            if (fnPlan.IsStaticCallback)
+            {
+                var sconv = Emit(m, "Set" + Naming.Field(f.Name), setThunk, [fnPlan], [], new ReturnPlan(), false, false, convenience: true);
+                sconv.IsPrimary = false;
+                sconv.Alloc = "delegate";
+            }
             return;
         }
         if (type is TTemplate { Kind: "unique_ptr" or "function" }) throw new UnsupportedException($"{((TTemplate)type).Kind} field");
+        if (type is TTemplate { Kind: "vector", Arg0: TClass { Class: { Kind: ClassKind.ValueClass, IsBound: true } vc } })
+        {
+            // A vector of value classes: wrappers lent by the vector in the native object, and a setter that copies.
+            var vRet = new ReturnPlan
+            {
+                CRet = $"{vc.CppName}*", RawRet = "nint", PubType = vc.CsFullName + "[]",
+                CppBody = call => $"const auto& __v = {call}; *__len = __v.size(); *__stride = sizeof({vc.CppName}); return const_cast<{vc.CppName}*>(__v.data());",
+                CsCall = c => $"var __r = {c};",
+                CsReturn = $"{Marshal.Rt}.WrapperArray.Borrow(__r, __len, __stride, this, static (h, p) => {vc.CsFullName}.Borrow(h, p)!)",
+                Alloc = "array",
+            };
+            vRet.COutParams.Add(("size_t*", "__len"));
+            vRet.COutParams.Add(("size_t*", "__stride"));
+            vRet.RawOutParams.Add(("nuint*", "__len"));
+            vRet.RawOutParams.Add(("nuint*", "__stride"));
+            vRet.CsPre.Add("nuint __len, __stride;");
+            vRet.RawOutArgs.Add("&__len");
+            vRet.RawOutArgs.Add("&__stride");
+            var vName = CsName(m);
+            var vGetter = MakeFieldThunk(m, vRet, "_get_" + f.Name, call: $"self->{f.Name}", isGetter: true, null);
+            var vcs = Emit(m, vName, vGetter, [], [], vRet, false, false);
+            vcs.Kind = CsMethodKind.Getter;
+            vcs.PropertyName = vName;
+            vcs.Name = "get_" + vName;
+            if (isConst) return;
+            var vPlan = Marshal.Param(type, "value", 0, null, null);
+            var vSetter = MakeFieldThunk(m, new ReturnPlan(), "_set_" + f.Name, call: null, isGetter: false, vPlan);
+            var vscs = Emit(m, vName, vSetter, [vPlan], [], new ReturnPlan(), false, false);
+            vscs.Kind = CsMethodKind.Setter;
+            vscs.PropertyName = vName;
+            vscs.Name = "set_" + vName;
+            return;
+        }
         // A reference cannot be reseated, and a writable char* is a buffer Skia owns: such fields only get a getter.
         var getterOnly = type is TLRef || type is TPtr { Elem: TPrim { IsChar: true }, ConstElem: false };
         var cStringField = type is TPtr { Elem: TPrim { IsChar: true }, ConstElem: true };
+        var stringViewField = type is TTemplate { Kind: "string_view" };
 
         var name = CsName(m);
         var ret = Marshal.Return(type, "borrowed", owner, false);
@@ -1441,7 +1565,19 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             return;
         }
         if (fieldEnum != null) AsEnum(plan, fieldEnum);
-        if (cStringField)
+        if (stringViewField)
+        {
+            // A std::string_view field points to a native copy of the string, owned by the wrapper until the field changes.
+            plan.CsPre.Clear();
+            plan.CsFixed.Clear();
+            plan.RawArgs.Clear();
+            plan.CsPre.Add($"var __s0 = new {Marshal.Rt}.NativeUtf8String(value);");
+            plan.RawArgs.Add("__s0.Pointer");
+            plan.RawArgs.Add("__s0.Length");
+            plan.CsPost.Add($"__retained_{Naming.Field(f.Name)} = __s0;");
+            m.RetainsValue = true;
+        }
+        else if (cStringField)
         {
             // The field keeps a native copy of the string, owned by the wrapper until the field changes.
             plan.CsPre.Clear();
@@ -1466,6 +1602,8 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
         }
         _ = getterMember;
     }
+
+    static CppType Unqualified(CppType t) => t is CppQualifiedType q ? Unqualified(q.ElementType) : t;
 
     ThunkModel MakeFieldThunk(MemberModel m, ReturnPlan ret, string suffix, string? call, bool isGetter, ParamPlan? value)
     {

@@ -203,6 +203,8 @@ sealed class TypeResolver(ModelRegistry registry)
                 if (typedefName == null && p.Kind is CppPrimitiveKind.Long or CppPrimitiveKind.UnsignedLong)
                     return (new TPrim(p.Kind, p.Kind == CppPrimitiveKind.Long ? "long" : "unsigned long", NeedsCast: true), false);
                 return (new TPrim(p.Kind, typedefName), false);
+            case CppEnum { FullName: "std::byte" }:
+                return (new TPrim(CppPrimitiveKind.UnsignedChar, "std::byte"), false);
             case CppEnum e:
             {
                 var model = registry.FindEnum(e.FullName);
@@ -296,6 +298,7 @@ sealed class TypeResolver(ModelRegistry registry)
         else if (full.StartsWith("std::basic_string_view<char,", StringComparison.Ordinal)) kind = "string_view";
         else if (full.StartsWith("std::array<", StringComparison.Ordinal)) kind = "array";
         else if (full.StartsWith("std::tuple<", StringComparison.Ordinal)) kind = "tuple";
+        else if (full.StartsWith("std::pair<", StringComparison.Ordinal)) kind = "pair";
         else if (full.StartsWith("skia_private::TArray<", StringComparison.Ordinal) || full.StartsWith("skia_private::STArray<", StringComparison.Ordinal)) kind = "tarray";
         if (kind == null && System.Text.RegularExpressions.Regex.Match(full, @"^std::chrono::duration<[^,]+, std::ratio<(\d+), (\d+)>>$") is { Success: true } dm)
             return new TDuration(long.Parse(dm.Groups[1].Value), long.Parse(dm.Groups[2].Value));
@@ -304,8 +307,8 @@ sealed class TypeResolver(ModelRegistry registry)
 
         var args = new List<TRef>();
         var consts = new List<bool>();
-        // unique_ptr<T, std::default_delete<T>>: the deleter is not part of the binding.
-        var specArgs = kind == "unique_ptr" ? c.TemplateSpecializedArguments.Take(1) : c.TemplateSpecializedArguments;
+        // unique_ptr<T, std::default_delete<T>> and vector<T, std::allocator<T>>: the deleter and allocator are not part of the binding.
+        var specArgs = kind is "unique_ptr" or "vector" ? c.TemplateSpecializedArguments.Take(1) : c.TemplateSpecializedArguments;
         foreach (var a in specArgs)
         {
             if (a.ArgAsType != null)
@@ -360,6 +363,7 @@ sealed class TypeResolver(ModelRegistry registry)
             "vector" => $"std::vector<{A(0)}>",
             "function" when args[0] is TFnPtr f => $"std::function<{f.Signature}>",
             "tuple" => $"std::tuple<{string.Join(", ", args.Select((_, i) => A(i)))}>",
+            "pair" => $"std::pair<{A(0)}, {A(1)}>",
             _ => full,
         };
     }

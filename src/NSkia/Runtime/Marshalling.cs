@@ -346,6 +346,7 @@ public sealed unsafe class NativeUtf8String
     {
         if (value == null) return;
         var n = Encoding.UTF8.GetByteCount(value);
+        Length = (nuint)n;
         _bytes = (byte*)NativeMemory.Alloc((nuint)n + 1);
         Encoding.UTF8.GetBytes(value, new Span<byte>(_bytes, n));
         _bytes[n] = 0;
@@ -354,9 +355,38 @@ public sealed unsafe class NativeUtf8String
     /// <summary>The copy, or null.</summary>
     public byte* Pointer => _bytes;
 
+    /// <summary>The length of the copy in bytes, without the terminating NUL.</summary>
+    public nuint Length { get; }
+
     /// <summary>Frees the copy.</summary>
     ~NativeUtf8String()
     {
         if (_bytes != null) NativeMemory.Free(_bytes);
     }
+}
+
+/// <summary>Elements owned by native code that a callback receives (a <c>std::vector</c> argument). Valid during the call.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public readonly unsafe struct NativeSpan
+{
+    readonly void* _data;
+    readonly nuint _length;
+
+    /// <summary>The number of elements.</summary>
+    public int Length => checked((int)_length);
+
+    /// <summary>The address of the first element.</summary>
+    public nint Address => (nint)_data;
+
+    /// <summary>A view of <paramref name="length"/> elements at <paramref name="data"/>.</summary>
+    public static NativeSpan Create<T>(T* data, int length) where T : unmanaged => new(data, (nuint)length);
+
+    NativeSpan(void* data, nuint length)
+    {
+        _data = data;
+        _length = length;
+    }
+
+    /// <summary>The elements as <typeparamref name="T"/>, which must have the native element's layout.</summary>
+    public ReadOnlySpan<T> AsSpan<T>() where T : unmanaged => new(_data, Length);
 }

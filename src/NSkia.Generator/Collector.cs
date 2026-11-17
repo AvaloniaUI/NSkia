@@ -396,6 +396,7 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
         model.IsPolymorphic = IsPolymorphic(c);
         model.IsAbstract = c.IsAbstract || c.Functions.Any(f => f.IsPureVirtual);
         model.IsCopyable = IsCopyable(c);
+        model.IsMovable = c.Constructors.Any(f => f.Parameters.Count == 1 && IsSelfRvalue(f.Parameters[0].Type, c) && IsPublic(f.Visibility) && (f.Flags & CppFunctionFlags.Deleted) == 0);
         var assign = c.Functions.FirstOrDefault(f => f.Name == "operator=" && f.Parameters.Count == 1 && IsSelfRef(f.Parameters[0].Type, c, false));
         model.IsCopyAssignable = assign != null
             ? (assign.Flags & CppFunctionFlags.Deleted) == 0 && IsPublic(assign.Visibility)
