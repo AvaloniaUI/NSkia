@@ -64,6 +64,8 @@
         <NativeFileReference Include="$(_NSkiaOut)$(_NSkiaWasmTarget)/*.a" />
     </ItemGroup>
 
+    <Import Project="../native/packaging/NSkia.Native.android.targets" />
+
     <Target Name="NSkiaCheckNative" BeforeTargets="Build">
         <Error Condition="!Exists('%(NSkiaNativeAsset.Identity)')" Text="%(NSkiaNativeAsset.Identity) is missing: build it with ./build.sh Native --rid &lt;target&gt; on its host" />
     </Target>

@@ -85,6 +85,8 @@ partial class Build
                         AddFile(builder, source, path);
                 if (id == "browser-wasm")
                     AddFile(builder, RootDirectory / "native" / "packaging" / "NSkia.Native.browser-wasm.targets", "buildTransitive/NSkia.Native.browser-wasm.targets");
+                if (id.StartsWith("android-", StringComparison.Ordinal))
+                    AddFile(builder, RootDirectory / "native" / "packaging" / "NSkia.Native.android.targets", $"buildTransitive/{packageId}.targets");
                 AddFile(builder, WriteNotices(staging / packageId, targets), "THIRD-PARTY-NOTICES.txt");
                 AddReadme(builder, staging / packageId, $"""
                     # {packageId}

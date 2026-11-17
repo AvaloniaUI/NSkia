@@ -166,7 +166,8 @@ compiled out (`headerGuards` in `bindings/modules.jsonc`); calling one throws
 (`CTFontRef`, `IDWriteFactory*`, `ID3D12Device*`, `id<MTLDevice>`) are `nint`; Core Foundation and COM
 handles set on Skia structs are retained.
 
-The Android natives target API level 24. Skia's `AHardwareBuffer` interop needs API 26 and NDK image
+The Android natives target API level 24, and an Android app that references them must set
+`SupportedOSPlatformVersion` to 24 or later (the build fails otherwise). Skia's `AHardwareBuffer` interop needs API 26 and NDK image
 decoding API 30, so those are not in the Android archives. Direct3D 12 is delay-loaded: `libnskia.dll`
 loads where Direct3D 12 is missing.
 

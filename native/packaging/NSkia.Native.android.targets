@@ -1,0 +1,8 @@
+<Project>
+
+    <Target Name="NSkiaCheckAndroidApiLevel" BeforeTargets="Build"
+            Condition="$(TargetFramework.Contains('-android')) and '$(SupportedOSPlatformVersion)' != '' and $([MSBuild]::VersionLessThan('$(SupportedOSPlatformVersion)', '24.0'))">
+        <Error Text="NSkia needs Android API level 24 or later: set SupportedOSPlatformVersion to 24 or higher (it is $(SupportedOSPlatformVersion))." />
+    </Target>
+
+</Project>
