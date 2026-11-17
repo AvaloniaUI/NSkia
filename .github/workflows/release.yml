@@ -1,0 +1,244 @@
+name: Release
+
+run-name: Release ${{ github.ref_name }} (revision ${{ inputs.revision }})
+
+# Run it on the branch to release: main or a milestone branch (m153, m158, ...). The branch's
+# bindings/skia.lock.json pins the Skia build; the packages are <lock major>.<lock minor>.<revision>.
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Patch part of the version, for NSkia-only updates of the same pinned Skia (0 = first release)
+        type: number
+        required: false
+        default: 0
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Generate bindings
+        run: |
+          chmod +x ./build.sh
+          ./build.sh GenerateBindings
+
+      - name: Upload generated code
+        uses: actions/upload-artifact@v7
+        with:
+          name: generated
+          path: |
+            native/generated
+            src/NSkia/Generated
+            tests/NSkia.Tests/Generated
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+
+  # The thunks are compiled per platform against the pinned Skia archives: Linux in the Ubuntu 20.04 image,
+  # Android and WebAssembly on Ubuntu, Windows with clang-cl, macOS, iOS, tvOS and Mac Catalyst with Xcode.
+  native:
+    name: native ${{ matrix.target }}
+    needs: generate
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-24.04 }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: android-arm64, runner: ubuntu-24.04 }
+          - { target: android-x64, runner: ubuntu-24.04 }
+          - { target: browser-wasm-emscripten-3.1.56, runner: ubuntu-24.04 }
+          - { target: browser-wasm-emscripten-6.0.3, runner: ubuntu-24.04 }
+          - { target: win-x64, runner: windows-2022 }
+          - { target: win-arm64, runner: windows-2022 }
+          - { target: osx-x64, runner: macos-15 }
+          - { target: osx-arm64, runner: macos-15 }
+          - { target: ios, runner: macos-15 }
+          - { target: tvos, runner: macos-15 }
+          - { target: maccatalyst, runner: macos-15 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Enable long paths
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Download generated code
+        uses: actions/download-artifact@v8
+        with:
+          name: generated
+
+      - name: Set up the Android NDK
+        if: startsWith(matrix.target, 'android-')
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27d
+          add-to-path: false
+
+      - name: Install Ninja
+        if: runner.os != 'Linux'
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then choco install ninja -y --no-progress; else brew install ninja; fi
+
+      - name: Build
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            pwsh -NoProfile -File ./build.ps1 Native --rid ${{ matrix.target }} --skip GenerateBindings
+          else
+            chmod +x ./build.sh
+            ./build.sh Native --rid ${{ matrix.target }} --skip GenerateBindings
+          fi
+
+      - name: Upload native library
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.target }}
+          path: |
+            native/out/${{ matrix.target }}
+            !native/out/${{ matrix.target }}/*.pdb
+          if-no-files-found: error
+          retention-days: 7
+
+  test:
+    needs: native
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Install Mesa and fontconfig
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            mesa-vulkan-drivers libvulkan1 \
+            libegl1 libegl-mesa0 libgl1-mesa-dri \
+            libfontconfig1 fonts-dejavu-core
+
+      - name: Download generated code
+        uses: actions/download-artifact@v8
+        with:
+          name: generated
+
+      - name: Download libnskia.so (linux-x64)
+        uses: actions/download-artifact@v8
+        with:
+          name: native-linux-x64
+          path: native/out/linux-x64
+
+      - name: Test (unit, raster goldens, lifetime, allocation, layout, GPU goldens)
+        run: ./test-headless.sh -p:NSkiaSkipGenerate=true
+
+      - name: Upload golden diffs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: golden-failures
+          path: tests/**/TestFailures/
+          if-no-files-found: ignore
+
+  pack:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Download generated code
+        uses: actions/download-artifact@v8
+        with:
+          name: generated
+
+      - name: Download the native libraries
+        uses: actions/download-artifact@v8
+        with:
+          pattern: native-*
+          path: native/out
+
+      - name: Pack
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: |
+          for d in native/out/native-*; do mv "$d" "native/out/${d#native/out/native-}"; done
+          chmod +x ./build.sh
+          ./build.sh Pack --revision "$REVISION"
+
+      - name: Summary
+        run: |
+          {
+            echo "### Packages"
+            echo
+            for f in artifacts/packages/*.nupkg; do
+              echo "- \`$(basename "$f")\` ($(du -h "$f" | cut -f1))"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+          retention-days: 7
+
+  # Separate job so the push runs under the 'release' environment and its secrets.
+  push:
+    needs: pack
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: ./nupkgs
+
+      - name: Push to Release Manager
+        run: dotnet nuget push './nupkgs/*.nupkg' --api-key '${{ secrets.RELEASE_MANAGER_API_KEY }}' --source '${{ vars.RELEASE_MANAGER_UPLOAD_URL }}'

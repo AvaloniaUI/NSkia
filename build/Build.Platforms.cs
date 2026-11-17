@@ -328,7 +328,8 @@ partial class Build
         .Description("Publish tests/NSkia.WasmSmoke from artifacts/packages for net10.0 and net11.0 with the .NET 11 SDK and run it with Node")
         .Executes(() =>
         {
-            var version = SkiaFetcher.ReadLock(RootDirectory).Version;
+            var version = PackagesDirectory.GlobFiles("NSkia.*.nupkg").Select(p => Regex.Match(p.Name, @"^NSkia\.(\d[^a-z]*?)\.nupkg$"))
+                .FirstOrDefault(m => m.Success)?.Groups[1].Value ?? throw new Exception($"No NSkia package in {PackagesDirectory}: run ./build.sh Pack");
             var hash = Regex.Match(File.ReadAllText(RootDirectory / "src" / "NSkia" / "Generated" / "Common.g.cs"), "BindingHash = \"([0-9a-f]+)\"").Groups[1].Value;
             foreach (var (framework, nodePack, _) in WasmFrameworks)
             {

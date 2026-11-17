@@ -1,0 +1,63 @@
+name: Tests
+
+on:
+  push:
+    branches: [ main, 'm*' ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # Mesa's llvmpipe (GL) and lavapipe (Vulkan) for the GPU goldens; fontconfig for the default font manager.
+      - name: Install Mesa and fontconfig
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            mesa-vulkan-drivers libvulkan1 \
+            libegl1 libegl-mesa0 libgl1-mesa-dri \
+            libfontconfig1 fonts-dejavu-core
+
+      # The generated code and libnskia.so are not committed. GenerateBindings downloads the pinned Skia archive;
+      # Native builds libnskia.so in the Ubuntu 20.04 image (native/docker).
+      - name: Generate bindings and build libnskia.so (linux-x64)
+        run: |
+          chmod +x ./build.sh
+          ./build.sh Native
+
+      - name: Test (unit, raster goldens, lifetime, allocation, layout, GPU goldens)
+        run: ./test-headless.sh -p:NSkiaSkipGenerate=true
+
+      # A libnskia.so that counts owned objects (NSKIA_TRACK_LIVE), for the leak tests.
+      - name: Leak tests
+        run: |
+          ./build.sh Native --track-live --skip GenerateBindings
+          dotnet test tests/NSkia.Tests/NSkia.Tests.csproj -c Release -p:NSkiaSkipGenerate=true --filter-class "*LifetimeTests"
+
+      # On a golden mismatch the tests write the actual images here for inspection.
+      - name: Upload golden diffs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: golden-failures
+          path: tests/**/TestFailures/
+          if-no-files-found: ignore

@@ -232,6 +232,22 @@ $B --filter '*ZeroAlloc*'         # the allocation gate of ./build.sh BenchmarkG
 To add a scenario, add a `Scenario` to `Scenarios.All` with the NSkia and the SkiaSharp code, and run
 `--verify`. BenchmarkDotNet writes its reports to `BenchmarkDotNet.Artifacts/results`.
 
+### Continuous integration and releases
+
+- `Tests` (`.github/workflows/tests.yml`) runs on pushes to `main` and to milestone branches (`m153`, `m158`, ...),
+  on pull requests and by hand. One Ubuntu job generates the bindings, builds `libnskia.so`, runs the unit,
+  raster and GPU tests on Mesa, and runs the leak tests with a `--track-live` build. Golden mismatches are
+  uploaded as `golden-failures`.
+- `Release` (`.github/workflows/release.yml`) runs by hand on the branch to release. That branch's
+  `bindings/skia.lock.json` pins the Skia build, so each milestone can have its own branch, updated with
+  `BumpSkia`. The workflow builds every native target on its runner, runs the Linux tests, packs version
+  `<lock major>.<lock minor>.<revision>` (the `revision` input, 0 for the first release of a pinned Skia build) and
+  pushes the packages to Release Manager from the `release` environment (`secrets.RELEASE_MANAGER_API_KEY`,
+  `vars.RELEASE_MANAGER_UPLOAD_URL`).
+- `Verify defines` runs when the lock or the defines change.
+
+`./build.sh Pack --revision N` packs the same version locally.
+
 ## License
 
 MIT. Skia is under the BSD 3-Clause license. The test font `tests/NSkia.Tests/Assets/fonts/DejaVuSans.ttf`

@@ -28,6 +28,9 @@ partial class Build
     [Parameter("Pack even if a native library is missing (local experiments)")]
     readonly bool AllowMissingNatives;
 
+    [Parameter("Patch part of the package version: the lock's 158.3.0 is packed as 158.3.<revision> (default 0)")]
+    readonly int Revision;
+
     AbsolutePath PackagesDirectory => ArtifactsDirectory / "packages";
 
     /// <summary>The native packages (NSkia.Native.&lt;id&gt;), the native targets each one carries, and its description.</summary>
@@ -51,11 +54,12 @@ partial class Build
     const string NativeMetaPackage = "NSkia.Native";
 
     Target Pack => _ => _
-        .Description("Build NSkia, NSkia.Native and the NSkia.Native.<target> packages from native/out/<target>/ into artifacts/packages")
+        .Description("Build NSkia, NSkia.Native and the NSkia.Native.<target> packages (version <lock major>.<lock minor>.<revision>) from native/out/<target>/ into artifacts/packages")
         .Executes(() =>
         {
             var lockFile = SkiaFetcher.ReadLock(RootDirectory);
-            var version = NuGetVersion.Parse(lockFile.Version);
+            var pinned = NuGetVersion.Parse(lockFile.Version);
+            var version = new NuGetVersion(pinned.Major, pinned.Minor, Revision);
             var missing = NativePackages.SelectMany(p => p.Targets)
                 .SelectMany(t => NativeFiles(t).Select(f => NativeOutDir(t) / f)).Where(f => !f.FileExists()).ToList();
             if (missing.Count > 0)
@@ -115,6 +119,7 @@ partial class Build
                 .SetProperty("ContinuousIntegrationBuild", "true")
                 .SetProperty("Deterministic", "true")
                 .SetProperty("NSkiaPack", "true")
+                .SetProperty("Version", version.ToNormalizedString())
                 .SetProperty("NSkiaSkipGenerate", "true")
                 .SetProperty("RestoreAdditionalProjectSources", PackagesDirectory)
                 .SetProperty("RestoreNoCache", "true"));
