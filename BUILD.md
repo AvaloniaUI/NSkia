@@ -118,13 +118,16 @@ More examples are in `samples/`:
 - Setting a `const char*` field stores a native copy of the string that the wrapper keeps alive.
 - Implementing Skia interfaces in C#: derive from `ManagedPropertyObserver`, `ManagedLogger`,
   `ManagedMarkerObserver`, `ManagedResourceProvider`, `ManagedSkDrawable`, `ManagedSkStream`,
-  `ManagedSkStreamAsset`, `ManagedSkWStream`, `ManagedSkImageGenerator`, `ManagedSkCodec` or
-  `ManagedSkOpenTypeSVGDecoder`, override its methods and pass `Native` to Skia. A method that is not
+  `ManagedSkStreamAsset`, `ManagedSkWStream`, `ManagedSkImageGenerator`, `ManagedSkCodec`,
+  `ManagedSkOpenTypeSVGDecoder` or `ManagedImageProvider`, override its methods and pass `Native` to Skia. A method that is not
   overridden runs Skia's implementation, which `base.Method(...)` also calls. Dispose the object when
   Skia no longer needs it. `SkManagedStream` and `SkManagedWStream` adapt a .NET `Stream`.
 - Process-wide callbacks without a context (`SkGraphics.SetImageGeneratorFromEncodedDataFactory`,
   `SkTypeface.Register`, `SkCodecs.Decoder` and other function pointer fields) keep their delegate in a
   static slot, one per binding site: setting it again replaces the delegate for every user of that site.
+- Graphite draws a raster image only through the recorder's `ImageProvider`; Skia's default provider returns
+  none. Pass a `ManagedImageProvider` that uploads (and caches) with `SkImages.TextureFromImage` in
+  `RecorderOptions.ImageProvider`.
 - Graphite promise images: derive from `PromiseTextureSource` and call `SkImages.PromiseTextureFrom` or
   `PromiseTextureFromYUVA`.
 - SVG attributes (`SkSVGNode.Fill`, `FillOpacity`, ...) are nullable: null is unspecified, which

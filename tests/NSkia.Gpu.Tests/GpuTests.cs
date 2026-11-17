@@ -253,6 +253,41 @@ public class GpuResourceTests
         context.PurgeResourcesNotUsedInMs(TimeSpan.Zero);
     }
 
+    sealed class UploadingImageProvider : ManagedImageProvider
+    {
+        public int Calls;
+
+        protected override SkImage? FindOrCreate(Recorder? recorder, SkImage? image, SkImage.RequiredProperties requiredProperties)
+        {
+            Calls++;
+            return SkImages.TextureFromImage(recorder, image, requiredProperties);
+        }
+    }
+
+    [Fact]
+    public void Graphite_draws_raster_images_through_a_csharp_image_provider()
+    {
+        var context = Backends.Graphite;
+        var provider = new UploadingImageProvider();
+        using var options = new RecorderOptions { ImageProvider = provider.Native };
+        using var recorder = context.MakeRecorder(options) ?? throw new InvalidOperationException();
+        provider.Dispose();
+        using var raster = SkSurfaces.Raster(SkImageInfo.MakeN32Premul(8, 8)) ?? throw new InvalidOperationException();
+        raster.Canvas.Clear(SkColor.FromRgb(0, 0, 255));
+        using var image = raster.MakeImageSnapshot() ?? throw new InvalidOperationException();
+        var info = SkImageInfo.MakeN32Premul(8, 8, SkColorSpace.SRGB);
+        using var surface = SkSurfaces.RenderTarget(recorder, info) ?? throw new InvalidOperationException();
+        surface.Canvas.DrawImage(image, 0, 0);
+        using var recording = recorder.Snap() ?? throw new InvalidOperationException();
+        using var insert = new InsertRecordingInfo { Recording = recording };
+        context.InsertRecording(insert);
+        var readInfo = new SkImageInfo(8, 8, SkColorType.RGBA_8888, SkAlphaType.Premul, SkColorSpace.SRGB);
+        var pixels = new byte[8 * 8 * 4];
+        Assert.True(context.ReadPixels(surface, readInfo, pixels, 32));
+        Assert.Equal(new byte[] { 0, 0, 255, 255 }, pixels[..4]);
+        Assert.Equal(1, provider.Calls);
+    }
+
     [Fact]
     public void Graphite_cleanup_takes_time_spans()
     {
