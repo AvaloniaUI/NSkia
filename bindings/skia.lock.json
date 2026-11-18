@@ -4,72 +4,72 @@
   "skia": "google/skia",
   "sha": "9f8fb9da7e434d74187003c2431f13d0f11641f7",
   "milestone": 158,
-  "version": "158.4.0",
+  "version": "158.5.0",
   "assets": {
     "linux-x64": {
       "name": "skia-m158-9f8fb9da7e-linux-x64.tar.gz",
-      "size": 23281619,
-      "sha256": "3b24f24c0136c01ab998972296212a3ed115f82739732fe37cd8570edefd1619"
+      "size": 23281034,
+      "sha256": "a9a843ac88b3acffe7f14605f3588d7e68fec8d42aa390c94ba00d3a820e8dd0"
     },
     "linux-arm64": {
       "name": "skia-m158-9f8fb9da7e-linux-arm64.tar.gz",
-      "size": 22525096,
-      "sha256": "d9e3029099e621c2e720ceda9eca2b064b9c26b576740f4a2129d4d9ae47ab7f"
+      "size": 22524742,
+      "sha256": "56a405529c30d53351be7ae654ecde4f2e59d916223e9cbd1846efb22c69aad7"
     },
     "win-x64": {
       "name": "skia-m158-9f8fb9da7e-windows-x64.tar.gz",
-      "size": 124057075,
-      "sha256": "1889def19bdb3964bb2fc67b9eed9b0f2efca0f0b21b6416a8ef1add41dd6b2b"
+      "size": 124056263,
+      "sha256": "8ccf792828813f2848036e63eebc7e5966d0289b247c37cdd4514c5f3bb099a0"
     },
     "win-arm64": {
       "name": "skia-m158-9f8fb9da7e-windows-arm64.tar.gz",
-      "size": 118567178,
-      "sha256": "a201a50793872e1948ccca73813f9d332ec6a961064ce12c89c38eba5474ec40"
+      "size": 118566070,
+      "sha256": "07a4da2628b08d562ca7b6c255c7b79e3d67abf06d0d6f65ab1d0b444363cdf0"
     },
     "osx-x64": {
       "name": "skia-m158-9f8fb9da7e-macos-x64.tar.gz",
-      "size": 18298940,
-      "sha256": "190b7e5d3ea119e8062b2c8157b9b63d8e71c8ee5f0cfa57e7164b7f93843ec2"
+      "size": 18299483,
+      "sha256": "54676774873ff94e9f5c80880bbede5d3b99aea8245f428e11631cbcffb8f1c2"
     },
     "osx-arm64": {
       "name": "skia-m158-9f8fb9da7e-macos-arm64.tar.gz",
-      "size": 16962952,
-      "sha256": "8850b080f36957d402b03f545b17f6b1cd6b2ddcc6978588da55cd53f5fb2570"
+      "size": 16963156,
+      "sha256": "622a0c78389d226483d8bcf649c6253de34a528321a8f75ab045442e759fbf12"
     },
     "android-arm64": {
       "name": "skia-m158-9f8fb9da7e-android-arm64.tar.gz",
-      "size": 23072620,
-      "sha256": "032568c735da190a88ea7a90a6d376e80b2609aecb89fe4a27c7b87e2e280499"
+      "size": 23072370,
+      "sha256": "89af8424b7f6dbbc50afa18ab5ff61d522b9cded1e923c11f77a4150cb6f1b6d"
     },
     "android-x64": {
       "name": "skia-m158-9f8fb9da7e-android-x64.tar.gz",
-      "size": 23202222,
-      "sha256": "ffe97149744c2a4176780d8dfe840ae6c54a8145bf7ae63182df884a3594f8c4"
+      "size": 23202202,
+      "sha256": "6a24043b787fee09267d55871b15a59425976ec34fd2578b8700bc4b1c0277f4"
     },
     "ios": {
       "name": "skia-m158-9f8fb9da7e-ios.tar.gz",
-      "size": 41755331,
-      "sha256": "aff06f2b79f8990eb8f38d3c54a5069e6741de141dc2a0fe33ebd1bd5c511f52"
+      "size": 41758082,
+      "sha256": "32bafa37b7fdd0b087373f0db11c1ded6a894a8b1aedc6c52fd1f95eb733a24c"
     },
     "tvos": {
       "name": "skia-m158-9f8fb9da7e-tvos.tar.gz",
-      "size": 41758138,
-      "sha256": "1b01cff760abe5243bd113c7db362b5eea098c6647b54ef375895ed98ce8c2f7"
+      "size": 41758247,
+      "sha256": "8a70b29f56add6b8c936d7e03e734cf4c2bbc9a3621104b0d4913e4691af6abe"
     },
     "maccatalyst": {
       "name": "skia-m158-9f8fb9da7e-maccatalyst.tar.gz",
-      "size": 30324196,
-      "sha256": "1059c84dfbe2b1dc8e1c870bf4bccd969f65a9a1b0c7f15ae5dd845d098cedd8"
+      "size": 30324941,
+      "sha256": "21d2e9f76b3e07ca504ac8b02ba7fe5507178b2e914e83a1a243750e4dae72dd"
     },
     "browser-wasm-emscripten-3.1.56": {
       "name": "skia-m158-9f8fb9da7e-wasm-emscripten-3.1.56.tar.gz",
       "size": 16115201,
-      "sha256": "ec30e7c13beae5d3aaae854771fd5fad081087b473d7acde67fe75fcedfbd7a9"
+      "sha256": "5f7881d6e56c0ad60fdb1de707f8b4c28beb0452213b3e1838e18dcd9bac84df"
     },
     "browser-wasm-emscripten-6.0.3": {
       "name": "skia-m158-9f8fb9da7e-wasm-emscripten-6.0.3.tar.gz",
-      "size": 15971994,
-      "sha256": "c7f109456defd8715d3de4909eb2a29c6b81356f526bf94cd90d56467ce453df"
+      "size": 15973082,
+      "sha256": "73280308af8b46eb0c1c89d1983a1d438881d188ef5169e6cab6e822b0f663e3"
     }
   }
 }
