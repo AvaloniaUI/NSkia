@@ -33,6 +33,10 @@ namespace nskia { void track(const char* type, int delta) noexcept; }
 #define NSKIA_TRACK(type, delta) ((void)0)
 #endif
 
+// Static builds (WebAssembly) link every thunk C# references. Stubs of thunks whose Skia code the platform's build
+// lacks call this: it reports the thunk's name and aborts.
+namespace nskia { [[noreturn]] void unavailable(const char* name) noexcept; }
+
 extern "C" {
 
 // A heap copy of a string returned to C#. C# reads it, then calls nskia_string_free.

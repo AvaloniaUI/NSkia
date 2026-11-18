@@ -114,6 +114,17 @@ if(_platform STREQUAL "linux" OR _platform STREQUAL "android")
   endif()
 elseif(_platform STREQUAL "wasm")
   set(CMAKE_CXX_FLAGS_RELEASE "-O2")
+  # The default font of SkFontMgr.Default: a browser has no font files Skia can read.
+  set(_font "${CMAKE_CURRENT_SOURCE_DIR}/fonts/NotoMono-Regular.ttf")
+  file(READ "${_font}" _font_hex HEX)
+  string(LENGTH "${_font_hex}" _font_hex_length)
+  math(EXPR _font_size "${_font_hex_length} / 2")
+  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _font_bytes "${_font_hex}")
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/nskia_default_font.cpp"
+    "#include <cstddef>\nextern \"C\" const unsigned char nskia_default_font[] = {${_font_bytes}};\n"
+    "extern \"C\" const size_t nskia_default_font_size = ${_font_size};\n")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_font}")
+  target_sources(nskia PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/nskia_default_font.cpp")
   target_compile_options(nskia PRIVATE -fno-rtti -fno-exceptions -msimd128 -sSUPPORT_LONGJMP=wasm -ffunction-sections -fdata-sections -Wno-attributes)
 elseif(_platform STREQUAL "apple")
   set(CMAKE_CXX_FLAGS_RELEASE "-O2")

@@ -17,4 +17,6 @@ unsafe
 }
 using var path = SkPath.Circle(10, 10, 5);
 var bounds = path.Bounds;
-Console.WriteLine($"hash={NativeLoader.NativeBindingHash} png={png?.Size ?? 0} center={pixel[0]:x2}{pixel[1]:x2}{pixel[2]:x2}{pixel[3]:x2} bounds={bounds.Left},{bounds.Top},{bounds.Right},{bounds.Bottom} families={SkFontMgr.Default.CountFamilies()}");
+using var family = new SkString();
+SkTypeface.Default.GetFamilyName(family);
+Console.WriteLine($"hash={NativeLoader.NativeBindingHash} png={png?.Size ?? 0} center={pixel[0]:x2}{pixel[1]:x2}{pixel[2]:x2}{pixel[3]:x2} bounds={bounds.Left},{bounds.Top},{bounds.Right},{bounds.Bottom} families={SkFontMgr.Default.CountFamilies()} default={family.CStr()}");

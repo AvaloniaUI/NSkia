@@ -1,6 +1,13 @@
 // Hand-written thunks used by the managed runtime (src/NSkia/Runtime).
 #include "nskia_common.h"
 
+#include <cstdio>
+
+void nskia::unavailable(const char* name) noexcept {
+    std::fprintf(stderr, "NSkia: %s is not in this platform's Skia build\n", name);
+    std::abort();
+}
+
 extern "C" {
 
 NSKIA_API void nskia_SkRefCnt_unref(const SkRefCntBase* self) noexcept { self->unref(); }

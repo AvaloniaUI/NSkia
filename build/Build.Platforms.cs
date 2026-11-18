@@ -131,6 +131,8 @@ partial class Build
         var obj = CMake(target, skia, libDir, Path.Combine(libDir, "defines.txt"),
             [$"-DCMAKE_TOOLCHAIN_FILE={root / "emscripten" / "cmake" / "Modules" / "Platform" / "Emscripten.cmake"}"], env);
         File.Copy(obj / "libnskia.a", outDir / "nskia.a", true);
+        (outDir / "licenses" / "notomono").CreateDirectory();
+        File.Copy(RootDirectory / "native" / "fonts" / "NotoMono.LICENSE", outDir / "licenses" / "notomono" / "LICENSE", true);
         foreach (var lib in Directory.GetFiles(libDir, "*.a"))
             File.Copy(lib, outDir / Path.GetFileName(lib), true);
     }
@@ -354,7 +356,7 @@ partial class Build
                 var output = CaptureIn(wwwroot, NodeFor(nodePack), "main.mjs");
                 var line = output.LastOrDefault(l => l.StartsWith("hash=")) ?? throw new Exception($"{framework}: no result line in {string.Join(Environment.NewLine, output)}");
                 Log.Information("{Framework}: {Line}", framework, line);
-                if (!line.StartsWith($"hash={hash} ") || !line.Contains("center=ff0000ff") || line.Contains("png=0 "))
+                if (!line.StartsWith($"hash={hash} ") || !line.Contains("center=ff0000ff") || line.Contains("png=0 ") || !line.EndsWith(" default=Noto Mono"))
                     throw new Exception($"{framework}: unexpected result {line}");
             }
         });

@@ -81,6 +81,7 @@ static class CppEmitter
                 sb.AppendLine();
             }
             guard.Enter(null);
+            WriteStubs(config, builder.Thunks.Where(t => t.Module == module), sb);
             files[$"nskia_{module.Name}.g.cpp"] = sb.ToString();
         }
 
@@ -114,6 +115,40 @@ static class CppEmitter
         files["nskia_bindings.g.cpp"] = common.ToString();
         return files;
     }
+    /// <summary>
+    /// Static builds (WebAssembly) link every thunk C# references, so each guarded thunk gets a stub with the same C
+    /// ABI where its condition is false. The stub calls nskia::unavailable.
+    /// </summary>
+    static void WriteStubs(BindingConfig config, IEnumerable<ThunkModel> thunks, StringBuilder sb)
+    {
+        foreach (var group in thunks.Select(t => (Thunk: t, Guard: Guard(config, t.Header))).Where(x => x.Guard != null)
+                     .GroupBy(x => x.Guard!).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            sb.AppendLine($"#if defined(__EMSCRIPTEN__) && !({group.Key})");
+            foreach (var t in group.Select(x => x.Thunk).OrderBy(t => t.Name, StringComparer.Ordinal))
+            {
+                var ps = string.Join(", ", t.CParams.Select(p => StubType(p.Type, t.Name)));
+                sb.AppendLine($"extern \"C\" NSKIA_API {StubType(t.CReturn, t.Name)} {t.Name}({ps}) noexcept {{ nskia::unavailable(\"{t.Name}\"); }}");
+            }
+            sb.AppendLine("#endif").AppendLine();
+        }
+    }
+
+    static readonly HashSet<string> StubScalars =
+    [
+        "void", "bool", "char", "int8_t", "uint8_t", "int16_t", "uint16_t", "int32_t", "uint32_t", "int64_t", "uint64_t",
+        "size_t", "intptr_t", "uintptr_t", "float", "double",
+    ];
+
+    /// <summary>A thunk type that compiles without the guarded headers: scalars stay, pointers become void*.</summary>
+    static string StubType(string type, string thunk)
+    {
+        var t = type.Trim();
+        if (StubScalars.Contains(t)) return t;
+        if (t.EndsWith('*') || t.EndsWith("::callback", StringComparison.Ordinal)) return "void*";
+        throw new InvalidOperationException($"No stub type for {type} in {thunk}");
+    }
+
     static string ByPointer(long p64, long p32) => p64 == p32 ? p64.ToString() : $"NSKIA_BY_POINTER_SIZE({p64}, {p32})";
 
     /// <summary>The preprocessor condition for declarations from <paramref name="header"/>, or null when it needs none.</summary>
