@@ -40,8 +40,7 @@
   "cpuOnlyTypes": [
     "SkPaint", "SkPath", "SkPathBuilder", "SkFont", "SkData", "SkTypeface", "SkFontMgr", "SkPathEffect", "SkColorSpace",
     "SkString", "SkTextBlob", "SkTextBlobBuilder", "SkCodec", "SkStream*", "SkWStream", "SkDynamicMemoryWStream",
-    "SkFILEWStream", "SkMemoryStream", "SkPictureRecorder", "SkRegion", "SkRRect", "SkBitmap",
-    "skia::textlayout::*"
+    "SkFILEWStream", "SkMemoryStream", "SkPictureRecorder", "SkRegion", "SkRRect", "SkBitmap"
   ],
   "spanPairs": {
     "SkVertices::MakeCopy": "vertexCount=positions,texs,colors;indexCount=indices"
@@ -65,12 +64,10 @@
     "SkColor.h": "SkColors",
     "skcms_public.h": "Skcms",
     "SkColors": "SkColors4f",
-    "skpathutils": "SkPathUtils",
-    "SkShapers::unicode": "Unicode"
+    "skpathutils": "SkPathUtils"
   },
   "bindSpecializations": {
     "SkColor4f": "SkColor4f",
-    "skia::textlayout::TextRange": "TextRange",
     "skottie::ColorPropertyHandle": "ColorPropertyHandle",
     "skottie::OpacityPropertyHandle": "OpacityPropertyHandle",
     "skottie::TextPropertyHandle": "TextPropertyHandle",

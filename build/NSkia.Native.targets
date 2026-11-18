@@ -26,7 +26,6 @@
     <ItemGroup Condition="'$(_NSkiaPlatform)' == 'desktop'">
         <NSkiaNativeAsset Include="$(NSkiaNativeLibrary)" />
         <None Include="$(NSkiaNativeLibrary)" Link="$(NSkiaNativeFile)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Condition="Exists('$(NSkiaNativeLibrary)')" />
-        <None Include="$(_NSkiaOut)$(NSkiaNativeRid)/icudtl.dat" Link="icudtl.dat" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Condition="$(NSkiaNativeRid.StartsWith('win-'))" />
     </ItemGroup>
 
     <ItemGroup Condition="'$(_NSkiaPlatform)' == 'android'">

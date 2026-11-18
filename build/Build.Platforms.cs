@@ -42,7 +42,7 @@ partial class Build
     static string[] NativeFiles(string target) => target switch
     {
         _ when target.StartsWith("linux-") || target.StartsWith("android-") => ["libnskia.so"],
-        _ when target.StartsWith("win-") => ["libnskia.dll", "icudtl.dat"],
+        _ when target.StartsWith("win-") => ["libnskia.dll"],
         _ when target.StartsWith("osx-") => ["libnskia.dylib"],
         _ when target.StartsWith("browser-wasm-") => ["nskia.a"],
         "maccatalyst" => ["libnskia.framework.zip"],
@@ -180,8 +180,6 @@ partial class Build
         ], env);
         File.Copy(obj / "libnskia.dll", outDir / "libnskia.dll", true);
         if ((obj / "libnskia.pdb").FileExists()) File.Copy(obj / "libnskia.pdb", outDir / "libnskia.pdb", true);
-        // Skia's Windows ICU loads its data from icudtl.dat next to the library.
-        File.Copy(Path.Combine(libDir, "icudtl.dat"), outDir / "icudtl.dat", true);
     }
 
     /// <summary>The environment of vcvarsall.bat for the target architecture.</summary>

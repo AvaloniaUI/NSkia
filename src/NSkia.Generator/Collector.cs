@@ -470,7 +470,7 @@ sealed class Collector(GeneratorPaths paths, BindingConfig config, ModelRegistry
         return config.NamespaceMap.GetValueOrDefault(cppNamespace);
     }
 
-    /// <summary>The static class for an unmapped C++ namespace (SkImages, SkUnicodes::ICU), created on first use.</summary>
+    /// <summary>The static class for an unmapped C++ namespace (SkImages, SkShapers::Primitive), created on first use.</summary>
     StaticClassModel NamespaceClass(CppNamespace ns, ModuleConfig module, string header)
     {
         var qualified = QualifiedNamespace(ns);

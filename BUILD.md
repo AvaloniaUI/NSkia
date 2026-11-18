@@ -16,7 +16,7 @@ C# never calls a mangled C++ symbol. The same managed assembly serves every plat
 | `NSkia` | The managed bindings (`net10.0`, strong-named, trimmable, NativeAOT-compatible). Depends on `NSkia.Native`. |
 | `NSkia.Native` | Depends on every `NSkia.Native.<target>` package. |
 | `NSkia.Native.linux-x64`, `.linux-arm64` | `libnskia.so`. Needs glibc 2.31 or newer and `libfontconfig.so.1`. |
-| `NSkia.Native.win-x64`, `.win-arm64` | `libnskia.dll` and `icudtl.dat`, the ICU data it loads from its directory. |
+| `NSkia.Native.win-x64`, `.win-arm64` | `libnskia.dll`. |
 | `NSkia.Native.osx-x64`, `.osx-arm64` | `libnskia.dylib`. macOS 11 or newer. |
 | `NSkia.Native.android-arm64`, `.android-x64` | `libnskia.so`. API level 24 or newer. |
 | `NSkia.Native.ios`, `.tvos` | `libnskia.framework` for devices and simulators. iOS and tvOS 15 or newer. |
@@ -56,8 +56,8 @@ More examples are in `samples/`:
 
 - `samples/Raster`: draws to a raster surface and writes a PNG. It has no windowing dependency.
 - `samples/Sdl`: an SDL3 window with `--backend gl|vulkan|graphite`.
-- `samples/Gallery*`: paragraph layout with mixed scripts, Skottie and SVG. `Gallery.Core` draws the pages, with
-  its assets and fonts embedded. Each head shows them on one platform:
+- `samples/Gallery*`: Skottie and SVG. `Gallery.Core` draws the pages, with its assets and font embedded. Each head
+  shows them on one platform:
 
   | Head | Platforms | Run |
   |---|---|---|
@@ -75,7 +75,7 @@ More examples are in `samples/`:
 ## API shape
 
 - Types keep their Skia names. C++ namespaces map to C# namespaces: `skgpu::graphite` is
-  `NSkia.Gpu.Graphite`, `skia::textlayout` is `NSkia.Paragraph`.
+  `NSkia.Gpu.Graphite`, `skottie` is `NSkia.Skottie`.
 - Methods, fields and enum members are PascalCase: `kFill_Style` becomes `SkPaint.Style.Fill`.
 - Accessor pairs become properties: `isAntiAlias`/`setAntiAlias` is `AntiAlias`. When a property
   name clashes with a nested type (`SkPaint::getStyle` and `SkPaint::Style`), the methods stay
@@ -143,7 +143,6 @@ allocations too, use the `…Into` methods. They reuse a wrapper that you own:
 ```csharp
 var shader = new SkShader();                       // an empty wrapper
 SkShaders.LinearGradientInto(shader, p0, p1, colors, [], SkTileMode.Clamp);
-paragraphBuilder.BuildInto(paragraph);
 pathBuilder.DetachInto(path);
 ```
 

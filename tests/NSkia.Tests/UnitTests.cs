@@ -197,7 +197,7 @@ public class NamingTests
         Assert.Equal("NSkia", typeof(SkCanvas).Namespace);
         Assert.Equal("NSkia.Gpu.Ganesh", typeof(NSkia.Gpu.Ganesh.GrDirectContext).Namespace);
         Assert.Equal("NSkia.Gpu.Graphite", typeof(NSkia.Gpu.Graphite.Context).Namespace);
-        Assert.Equal("NSkia.Paragraph", typeof(NSkia.Paragraph.ParagraphBuilder).Namespace);
+        Assert.Equal("NSkia.Skottie", typeof(NSkia.Skottie.Animation).Namespace);
         Assert.Equal("NSkia.Gpu.Vulkan", typeof(NSkia.Gpu.Vulkan.VulkanBackendContext).Namespace);
         Assert.True(typeof(SkImageFilter).IsSubclassOf(typeof(SkFlattenable)));
     }

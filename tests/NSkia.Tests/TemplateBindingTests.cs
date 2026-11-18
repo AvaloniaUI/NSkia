@@ -1,5 +1,4 @@
 using System.Text;
-using NSkia.Paragraph;
 using NSkia.Svg;
 
 namespace NSkia.Tests;
@@ -32,95 +31,6 @@ public class OptionalBindingTests
         using var plainStream = SkMemoryStream.MakeCopy(Encoding.UTF8.GetBytes(plain)) ?? throw new InvalidOperationException();
         using var plainDom = SkSVGDOM.MakeFromStream(plainStream) ?? throw new InvalidOperationException();
         Assert.Null(plainDom.Root!.ViewBox);
-    }
-
-    [Fact]
-    public void Text_style_font_arguments_are_optional()
-    {
-        using var style = new TextStyle();
-        Assert.Null(style.GetFontArguments());
-        using var args = new SkFontArguments();
-        args.SetCollectionIndex(0);
-        style.SetFontArguments(args);
-        using (var set = style.GetFontArguments()) Assert.NotNull(set);
-        style.SetFontArguments(null);
-        Assert.Null(style.GetFontArguments());
-    }
-}
-
-public class TextRangeTests
-{
-    static NSkia.Paragraph.Paragraph Build(string text, out FontCollection fonts, out NSkia.Unicode.SkUnicode unicode)
-    {
-        fonts = FontCollection.Create();
-        fonts.SetDefaultFontManager(TestAssets.TestFonts, "DejaVu Sans");
-        using var style = new ParagraphStyle();
-        unicode = NSkia.Unicode.SkUnicodes.ICU.Make() ?? throw new InvalidOperationException();
-        using var builder = ParagraphBuilder.Make(style, fonts, unicode) ?? throw new InvalidOperationException();
-        builder.AddText(text);
-        var paragraph = builder.Build() ?? throw new InvalidOperationException();
-        paragraph.Layout(1000);
-        return paragraph;
-    }
-
-    [Fact]
-    public void Word_boundary_is_a_text_range()
-    {
-        using var paragraph = Build("hello brave world", out var fonts, out var unicode);
-        using (fonts)
-        using (unicode)
-        {
-            var word = paragraph.GetWordBoundary(8);
-            Assert.Equal((nuint)6, word.Start);
-            Assert.Equal((nuint)11, word.End);
-            var line = paragraph.GetActualTextRange(0, includeSpaces: true);
-            Assert.Equal((nuint)0, line.Start);
-            Assert.Equal((nuint)17, line.End);
-        }
-    }
-
-    [Fact]
-    public void Empty_range_constants_use_the_empty_index()
-    {
-        Assert.Equal(DartTypes.EMPTYINDEX, DartTypes.EMPTYRANGE.Start);
-        Assert.Equal(DartTypes.EMPTYRANGE, TextStyle.EMPTYTEXT);
-    }
-}
-
-public class VectorBindingTests
-{
-    [Fact]
-    public void Font_families_come_back_as_strings()
-    {
-        using var style = new TextStyle();
-        style.SetFontFamilies(["DejaVu Sans", "Noto Sans"]);
-        Assert.Equal(["DejaVu Sans", "Noto Sans"], style.GetFontFamilies());
-    }
-
-    [Fact]
-    public void Find_typefaces_returns_owned_wrappers()
-    {
-        using var fonts = FontCollection.Create();
-        fonts.SetDefaultFontManager(TestAssets.TestFonts, "DejaVu Sans");
-        var found = fonts.FindTypefaces(["DejaVu Sans"], SkFontStyle.Normal());
-        Assert.NotEmpty(found);
-        foreach (var t in found)
-        {
-            using var name = new SkString();
-            t.GetFamilyName(name);
-            Assert.Equal("DejaVu Sans", name.CStr());
-            t.Dispose();
-        }
-    }
-
-    [Fact]
-    public void Unicode_words_fill_an_array()
-    {
-        using var unicode = NSkia.Unicode.SkUnicodes.ICU.Make() ?? throw new InvalidOperationException();
-        const string text = "one two three";
-        Assert.True(unicode.GetWords(text, Encoding.UTF8.GetByteCount(text), "en", out var breaks));
-        Assert.Contains((nuint)4, breaks);
-        Assert.Contains((nuint)8, breaks);
     }
 }
 
@@ -172,41 +82,6 @@ public class TupleAndContainerTests
     {
         Assert.Equal((2, 2), SkYUVAInfo.SubsamplingFactors(SkYUVAInfo.Subsampling._420));
         Assert.Equal((1, 1), SkYUVAInfo.SubsamplingFactors(SkYUVAInfo.Subsampling._444));
-    }
-
-    [Fact]
-    public void Code_unit_flags_fill_an_array()
-    {
-        using var unicode = NSkia.Unicode.SkUnicodes.ICU.Make() ?? throw new InvalidOperationException();
-        var text = Encoding.UTF8.GetBytes("ab c");
-        var chars = Array.ConvertAll(text, b => (sbyte)b);
-        Assert.True(unicode.ComputeCodeUnitFlags(ref chars[0], chars.Length, false, out var flags));
-        Assert.Equal(chars.Length + 1, flags.Length);
-        Assert.True(flags[2].HasFlag(NSkia.Unicode.SkUnicode.CodeUnitFlags.PartOfWhiteSpaceBreak));
-    }
-
-    [Fact]
-    public void Visitor_info_exposes_its_font()
-    {
-        using var fonts = FontCollection.Create();
-        fonts.SetDefaultFontManager(TestAssets.TestFonts, "DejaVu Sans");
-        using var style = new ParagraphStyle();
-        using var text = new TextStyle { FontSize = 20 };
-        text.SetFontFamilies(["DejaVu Sans"]);
-        style.SetTextStyle(text);
-        using var unicode = NSkia.Unicode.SkUnicodes.ICU.Make() ?? throw new InvalidOperationException();
-        using var builder = ParagraphBuilder.Make(style, fonts, unicode) ?? throw new InvalidOperationException();
-        builder.AddText("visit");
-        using var paragraph = builder.Build() ?? throw new InvalidOperationException();
-        paragraph.Layout(500);
-        var sizes = new List<float>();
-        paragraph.Visit(sizes, (list, line, info) =>
-        {
-            if (info == 0) return;
-            using var v = NSkia.Paragraph.Paragraph.VisitorInfo.Borrow(info, null)!;
-            list.Add(v.Font.Size);
-        });
-        Assert.Contains(20f, sizes);
     }
 }
 

@@ -30,7 +30,7 @@ abstract class TypeModel
     public string CsQualified => Outer != null ? Outer.CsQualified + "." + CsName : CsNamespace + "." + CsName;
     public string CsFullName => "global::" + CsQualified;
 
-    /// <summary>A C identifier for thunk names: skia::textlayout::Paragraph → skia_textlayout_Paragraph.</summary>
+    /// <summary>A C identifier for thunk names: skgpu::graphite::Context → skgpu_graphite_Context.</summary>
     public string CIdent => Naming.CIdent(CppName);
 
     public bool IsBound => State == DeclState.Bound || State == DeclState.Manual;

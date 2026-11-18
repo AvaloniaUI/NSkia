@@ -112,7 +112,7 @@ static class Naming
         return Convert.ToHexStringLower(bytes, 0, 4);
     }
 
-    /// <summary>C++ qualified name to a C identifier fragment: skia::textlayout::Paragraph → skia_textlayout_Paragraph.</summary>
+    /// <summary>C++ qualified name to a C identifier fragment: skgpu::graphite::Context → skgpu_graphite_Context.</summary>
     public static string CIdent(string qualified)
     {
         var sb = new StringBuilder(qualified.Length);

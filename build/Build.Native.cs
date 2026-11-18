@@ -157,9 +157,9 @@ partial class Build
             "skia_enable_tools=false", "skia_use_partition_alloc=false",
             "skia_enable_ganesh=true", "skia_enable_graphite=true", "skia_use_dawn=false", "skia_use_vulkan=true",
             "skia_enable_pdf=true", "skia_enable_skottie=true", "skia_enable_svg=true",
-            "skia_use_icu=true", "skia_use_harfbuzz=true", "skia_pdf_subset_harfbuzz=true",
-            "skia_use_system_expat=false", "skia_use_system_freetype2=false", "skia_use_system_harfbuzz=false",
-            "skia_use_system_icu=false", "skia_use_system_libjpeg_turbo=false", "skia_use_system_libpng=false",
+            "skia_use_icu=false", "skia_use_harfbuzz=false",
+            "skia_use_system_expat=false", "skia_use_system_freetype2=false",
+            "skia_use_system_libjpeg_turbo=false", "skia_use_system_libpng=false",
             "skia_use_system_libwebp=false", "skia_use_system_zlib=false",
             "extra_cflags_cc=[\"-fno-exceptions\",\"-fno-rtti\"]",
         ]);
@@ -174,9 +174,8 @@ partial class Build
     /// <summary>The third-party checkouts that a build with LinuxGnArgs needs (as skia-builder's fetch-skia.py).</summary>
     static readonly string[] LocalBuildDeps =
     [
-        "buildtools", "brotli", "delaunator-cpp", "dng_sdk", "expat", "freetype", "harfbuzz", "highway", "icu",
-        "libjpeg-turbo", "libpng", "libwebp", "perfetto", "piex", "vulkanmemoryallocator", "vulkan-headers",
-        "vulkan-utility-libraries", "wuffs", "zlib",
+        "buildtools", "brotli", "delaunator-cpp", "dng_sdk", "expat", "freetype", "highway", "libjpeg-turbo", "libpng",
+        "libwebp", "perfetto", "piex", "vulkanmemoryallocator", "vulkan-headers", "vulkan-utility-libraries", "wuffs", "zlib",
     ];
 
     Target BuildSkiaLocal => _ => _

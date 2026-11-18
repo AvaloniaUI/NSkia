@@ -3,12 +3,10 @@
   "core": 3442,
   "ganesh": 618,
   "graphite": 339,
-  "paragraph": 382,
   "resources": 36,
-  "shaper": 102,
-  "skottie": 186,
+  "shaper": 87,
+  "skottie": 185,
   "svg": 775,
-  "unicode": 59,
-  "vulkan": 74,
+  "vulkan": 75,
   "windows": 52
 }

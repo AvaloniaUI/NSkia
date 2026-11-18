@@ -27,22 +27,17 @@ public static class TestAssets
     static SkFontMgr? s_fonts;
 
     /// <summary>
-    /// A font manager over the bundled test font, so tests do not depend on the host's fonts. Platforms without
-    /// the FreeType directory font manager load it through their own font manager.
+    /// On Linux, a font manager over the bundled test font, so tests do not depend on the host's fonts. Elsewhere,
+    /// the platform font manager.
     /// </summary>
     public static SkFontMgr TestFonts => s_fonts ??= OperatingSystem.IsLinux()
         ? SkFontMgrDirectory.FontMgrNewCustomDirectory(FontsDir) ?? throw new InvalidOperationException("No test font manager")
-        : RegisteredTestFonts();
+        : SkFontMgr.Default;
 
-    static SkFontMgr RegisteredTestFonts()
-    {
-        var provider = Paragraph.TypefaceFontProvider.Create();
-        using var typeface = SkFontMgr.Default.MakeFromFile(Path.Combine(FontsDir, "DejaVuSans.ttf")) ?? throw new InvalidOperationException("DejaVu Sans not found");
-        provider.RegisterTypeface(typeface);
-        return provider;
-    }
-
-    public static SkTypeface TestTypeface => TestFonts.LegacyMakeTypeface("DejaVu Sans", new SkFontStyle()) ?? throw new InvalidOperationException("DejaVu Sans not found");
+    /// <summary>The bundled DejaVu Sans.</summary>
+    public static SkTypeface TestTypeface => OperatingSystem.IsLinux()
+        ? TestFonts.LegacyMakeTypeface("DejaVu Sans", new SkFontStyle()) ?? throw new InvalidOperationException("DejaVu Sans not found")
+        : TestFonts.MakeFromFile(Path.Combine(FontsDir, "DejaVuSans.ttf")) ?? throw new InvalidOperationException("DejaVu Sans not found");
 }
 
 /// <summary>Live-object counters of a native build with NSKIA_TRACK_LIVE.</summary>

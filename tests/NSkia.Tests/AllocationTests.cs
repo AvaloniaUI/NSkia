@@ -1,5 +1,3 @@
-using NSkia.Paragraph;
-
 namespace NSkia.Tests;
 
 /// <summary>
@@ -109,31 +107,6 @@ public class AllocationTests
             pathBuilder.MoveTo(0, 0).LineTo(5, 5);
             pathBuilder.DetachInto(path);
         });
-    }
-
-    [Fact]
-    public void Paragraph_build_into_layout_and_line_metrics()
-    {
-        using var fonts = FontCollection.Create();
-        fonts.SetDefaultFontManager(TestAssets.TestFonts, "DejaVu Sans");
-        using var style = new ParagraphStyle();
-        using var unicode = NSkia.Unicode.SkUnicodes.ICU.Make() ?? throw new InvalidOperationException();
-        using var builder = ParagraphBuilder.Make(style, fonts, unicode) ?? throw new InvalidOperationException();
-        using var paragraph = new NSkia.Paragraph.Paragraph();
-        using var surface = SkSurfaces.Raster(SkImageInfo.MakeN32Premul(200, 100)) ?? throw new InvalidOperationException();
-        Span<LineMetricsData> lines = stackalloc LineMetricsData[8];
-        var count = 0;
-        AssertNoAllocations(() =>
-        {
-            builder.Reset();
-            builder.AddText("Zero allocation paragraph text that wraps");
-            Check(builder.BuildInto(paragraph));
-            paragraph.Layout(120);
-            paragraph.Paint(surface.Canvas, 0, 0);
-            count = paragraph.GetLineMetrics(stackalloc LineMetricsData[8]);
-        }, iterations: 50);
-        Assert.True(count > 1);
-        _ = lines;
     }
 
     [Fact]

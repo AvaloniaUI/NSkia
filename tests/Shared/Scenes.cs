@@ -1,4 +1,3 @@
-using NSkia.Paragraph;
 using NSkia.Skottie;
 using NSkia.Svg;
 
@@ -15,7 +14,6 @@ public static class Scenes
         new("gradients", 256, 256, Gradients),
         new("image_filters", 256, 256, ImageFilters),
         new("runtime_effect", 256, 256, RuntimeEffect),
-        new("paragraph", 320, 200, ParagraphText),
         new("skottie", 100, 100, SkottieFrame),
         new("svg", 120, 80, Svg),
     ];
@@ -113,27 +111,6 @@ public static class Scenes
         using var paint = new SkPaint { Shader = shader };
         canvas.DrawPaint(paint);
     }
-
-    static void ParagraphText(SkCanvas canvas)
-    {
-        canvas.Clear(SkColor.FromRgb(255, 255, 255));
-        using var fonts = FontCollection.Create();
-        fonts.SetDefaultFontManager(TestAssets.TestFonts, "DejaVu Sans");
-        fonts.EnableFontFallback();
-        using var style = new ParagraphStyle();
-        using var text = new TextStyle();
-        text.Color = SkColor.FromRgb(0x21, 0x21, 0x21);
-        text.FontSize = 22;
-        text.SetFontFamilies(["DejaVu Sans"]);
-        style.SetTextStyle(text);
-        using var unicode = NSkia.Unicode.SkUnicodes.ICU.Make() ?? throw new InvalidOperationException("ICU");
-        using var builder = ParagraphBuilder.Make(style, fonts, unicode) ?? throw new InvalidOperationException("ParagraphBuilder");
-        builder.AddText("NSkia paragraph layout wraps this sentence across lines.");
-        using var paragraph = builder.Build() ?? throw new InvalidOperationException("Build");
-        paragraph.Layout(300);
-        paragraph.Paint(canvas, 10, 10);
-    }
-
 
     static void SkottieFrame(SkCanvas canvas)
     {
