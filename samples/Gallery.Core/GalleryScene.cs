@@ -21,7 +21,7 @@ public sealed class GalleryScene : IDisposable
 
     public GalleryScene()
     {
-        using (var data = SkData.FromSpan(Resource("DejaVuSans.ttf")))
+        using (var data = SkData.MakeWithCopy(Resource("DejaVuSans.ttf"))!)
             _typeface = SkFontMgr.Default.MakeFromData(data) ?? throw new InvalidOperationException("DejaVuSans.ttf");
         _title = new SkFont(_typeface, 28);
         _animations = new[] { "ring.json", "square.json" }

@@ -34,8 +34,9 @@ public static class Scenarios
         paint.Color = SkColor.FromRgb(0xEA, 0x43, 0x35);
         canvas.DrawCircle(96, 96, 64, paint);
         using var image = surface.MakeImageSnapshot()!;
-        using var data = image.EncodeToPng()!;
-        return data.ToArray();
+        using var options = new SkPngEncoder.Options();
+        using var data = SkPngEncoder.Encode(null, image, options)!;
+        return data.ByteSpan.ToArray();
     }
 
     static (float L, float T) Cell(int i) => ((i * 37) % 488, (i * 91) % 488);
@@ -306,7 +307,7 @@ public static class Scenarios
         new("DrawImageScaled", true,
             n =>
             {
-                using var data = SkData.FromSpan(Png);
+                using var data = SkData.MakeWithCopy(Png)!;
                 using var deferred = SkImages.DeferredFromEncodedData(data) ?? throw new InvalidOperationException("decode");
                 var image = n.Own(deferred.MakeRasterImage(null) ?? throw new InvalidOperationException("raster"));
                 var sampling = new SkSamplingOptions(SkFilterMode.Linear);
@@ -358,12 +359,13 @@ public static class Scenarios
         new("EncodePng", false,
             n =>
             {
-                using var data = SkData.FromSpan(Png);
+                using var data = SkData.MakeWithCopy(Png)!;
                 using var deferred = SkImages.DeferredFromEncodedData(data) ?? throw new InvalidOperationException("decode");
                 var image = n.Own(deferred.MakeRasterImage(null) ?? throw new InvalidOperationException("raster"));
                 n.Run = () =>
                 {
-                    using var png = image.EncodeToPng();
+                    using var options = new SkPngEncoder.Options();
+                    using var png = SkPngEncoder.Encode(null, image, options);
                 };
             },
             s =>
@@ -378,7 +380,7 @@ public static class Scenarios
         new("DecodePng", false,
             n => n.Run = () =>
             {
-                using var data = SkData.FromSpan(Png);
+                using var data = SkData.MakeWithCopy(Png)!;
                 using var deferred = SkImages.DeferredFromEncodedData(data);
                 using var raster = deferred?.MakeRasterImage(null);
             },

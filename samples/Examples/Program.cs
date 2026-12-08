@@ -30,7 +30,10 @@ if (args.Contains("--headless"))
             using var surface = SkSurfaces.Raster(SkImageInfo.MakeN32Premul(f.Width, f.Height, SkColorSpace.SRGB))!;
             surface.Canvas.Clear(SkColors.White);
             f.Draw(surface.Canvas);
-            surface.SaveAsPng(Path.Combine(outDir, f.Name + ".png"));
+            using var image = surface.MakeImageSnapshot()!;
+            using var options = new SkPngEncoder.Options();
+            using var png = SkPngEncoder.Encode(null, image, options)!;
+            File.WriteAllBytes(Path.Combine(outDir, f.Name + ".png"), png.ByteSpan);
         }
         catch (Exception e)
         {

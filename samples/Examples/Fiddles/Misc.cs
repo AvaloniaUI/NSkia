@@ -821,7 +821,7 @@ static class MiscFiddles
         static SkImageInfo MakeF16Info(SkISize size) =>
             SkImageInfo.Make(size.Width, size.Height, SkColorType.RGBA_F16, SkAlphaType.Premul, SkColorSpace.MakeSRGBLinear());
 
-        using var data = SkData.FromSpan(Convert.FromBase64String(F16Png));
+        using var data = SkData.MakeWithCopy(Convert.FromBase64String(F16Png))!;
         var result = SkCodec.Result.Success;
         using var codec = SkPngDecoder.Decode(data, ref result, 0);
         if (codec == null)
@@ -1469,7 +1469,7 @@ static class MiscFiddles
             "iVBORw0KGgoAAAANSUhEUgAAAIIAAACCAgMAAAD3bfhuAAAACVBMVEUAAQAA///9//zBm4vlAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAB3RJTUUH4AgCEgIgVhMHPAAAAOFJREFUWMOF2DFhAwEQA8EnEQgpHBQmEWiCoEKH0gw8Ww+C" +
             "fR728/+99/NL8aL4swhFKUZxFqEoxSjOIhSlGMVZhKIUoziLUJRiFGcRilKM4ixCUYpRnEUoSjGKswhFKUZxFqEoxSjOIhSlGMVZhKIUoziLUJRiFGcRilKM4ixCUYpRnEUoSjGKswhFKUZxFqEoxSjOIhSlGMVZhKIUoziLUJRiFGcRilKM" +
             "4ixCUYpRnEUoSjGKswhFKUZxFqEoxSjOIhSlGMVZhKIUoziLUJRiFGcRilKM4ixCUYpR3NuD5AN2iepKNbmGKgAAAABJRU5ErkJggg==";
-        using var data = SkData.FromSpan(Convert.FromBase64String(imageData));
+        using var data = SkData.MakeWithCopy(Convert.FromBase64String(imageData))!;
         using var i = SkImages.DeferredFromEncodedData(data);
         canvas.Scale(0.99f, 1.01f);
         canvas.ClipRect(SkRect.MakeXYWH(64, 64, 128, 128));
@@ -1564,7 +1564,7 @@ static class MiscFiddles
         using var serialProcs = new SkSerialProcs();
         using var data = blob.Serialize(serialProcs)!;
         using var deserialProcs = new SkDeserialProcs();
-        using var copy = SkTextBlob.Deserialize(data.AsSpan(), deserialProcs);
+        using var copy = SkTextBlob.Deserialize(data.ByteSpan, deserialProcs);
         using var paint = new SkPaint();
         canvas.DrawTextBlob(copy, 20, 20, paint);
     }

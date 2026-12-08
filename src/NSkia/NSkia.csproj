@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
+        <TargetFramework />
+        <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -37,7 +39,7 @@
         <NSkiaGenerateInput Include="$(NSkiaRepoRoot)/bindings/*.json*;$(NSkiaRepoRoot)/bindings/*.rsp;$(NSkiaRepoRoot)/src/NSkia.Generator/*.cs;$(NSkiaRepoRoot)/src/NSkia.Generator/*.csproj" />
     </ItemGroup>
 
-    <Target Name="NSkiaGenerate" BeforeTargets="CoreCompile;BeforeBuild" Inputs="@(NSkiaGenerateInput)" Outputs="$(NSkiaGenerateStamp)" Condition="'$(NSkiaSkipGenerate)' != 'true'">
+    <Target Name="NSkiaGenerate" BeforeTargets="DispatchToInnerBuilds;CoreCompile;BeforeBuild" Inputs="@(NSkiaGenerateInput)" Outputs="$(NSkiaGenerateStamp)" Condition="'$(NSkiaSkipGenerate)' != 'true'">
         <Message Importance="high" Text="NSkia: generating bindings (src/NSkia.Generator)" />
         <Exec Command="dotnet run --project &quot;$(NSkiaGeneratorProject)&quot; -c Release -- --root &quot;$(NSkiaRepoRoot)&quot;" WorkingDirectory="$(NSkiaRepoRoot)" />
         <Touch Files="$(NSkiaGenerateStamp)" AlwaysCreate="true" />

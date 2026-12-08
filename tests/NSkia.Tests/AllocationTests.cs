@@ -123,7 +123,7 @@ public class AllocationTests
             _ = SkMatrix.Concat(m, m);
             _ = r.Width;
             _ = data.Size;
-            _ = data.AsSpan();
+            _ = data.ByteSpan;
             _ = paint.Alphaf;
             _ = SkColorSpace.SRGB.IsSRGB;
         });

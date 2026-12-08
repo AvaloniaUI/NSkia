@@ -13,7 +13,7 @@ C# never calls a mangled C++ symbol. The same managed assembly serves every plat
 
 | Package | Content |
 |---|---|
-| `NSkia` | The managed bindings (`net10.0`, strong-named, trimmable, NativeAOT-compatible). Depends on `NSkia.Native`. |
+| `NSkia` | The managed bindings (`net8.0` and `net10.0`, strong-named, trimmable, NativeAOT-compatible). Depends on `NSkia.Native`. |
 | `NSkia.Native` | Depends on every `NSkia.Native.<target>` package. |
 | `NSkia.Native.linux-x64`, `.linux-arm64` | `libnskia.so`. Needs glibc 2.31 or newer and `libfontconfig.so.1`. |
 | `NSkia.Native.win-x64`, `.win-arm64` | `libnskia.dll`. |
@@ -49,7 +49,10 @@ using var font = new SkFont(SkTypeface.Default, 24);
 paint.Color = SkColor.FromRgb(255, 255, 255);
 canvas.DrawString("NSkia", 90, 136, font, paint);
 
-surface.SaveAsPng("out.png");
+using var image = surface.MakeImageSnapshot()!;
+using var options = new SkPngEncoder.Options();
+using var png = SkPngEncoder.Encode(null, image, options)!;
+File.WriteAllBytes("out.png", png.ByteSpan);
 ```
 
 More examples are in `samples/`:

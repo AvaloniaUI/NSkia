@@ -20,7 +20,10 @@ if (headless)
         using var surface = SkSurfaces.Raster(SkImageInfo.MakeN32Premul(960, 640, SkColorSpace.SRGB))!;
         gallery.Draw(surface.Canvas, page, 960, 640, seconds: 0.75);
         var path = Path.Combine(outDir, $"gallery_{page}_{GalleryScene.PageNames[page]}.png");
-        surface.SaveAsPng(path);
+        using var image = surface.MakeImageSnapshot()!;
+        using var options = new SkPngEncoder.Options();
+        using var png = SkPngEncoder.Encode(null, image, options)!;
+        File.WriteAllBytes(path, png.ByteSpan);
         Console.WriteLine($"Wrote {path}");
     }
     return;

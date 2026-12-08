@@ -26,7 +26,7 @@ public class DocumentTests
             document.Close();
         }
         using var data = stream.DetachAsData() ?? throw new InvalidOperationException();
-        var text = System.Text.Encoding.ASCII.GetString(data.AsSpan());
+        var text = System.Text.Encoding.ASCII.GetString(data.ByteSpan);
         Assert.StartsWith("%PDF-", text);
         Assert.Contains("/Count 2", text);
         Assert.Contains("%%EOF", text);
@@ -50,7 +50,7 @@ public class DocumentTests
         Assert.Equal(3, ended.Count);
         Assert.All(ended, p => Assert.NotEqual(0, p));
         using var data = stream.DetachAsData()!;
-        using var input = SkMemoryStream.MakeCopy(data.AsSpan())!;
+        using var input = SkMemoryStream.MakeCopy(data.ByteSpan)!;
         Assert.Equal(3, SkMultiPictureDocument.ReadPageCount(input));
     }
 }

@@ -153,7 +153,7 @@ public class StringAdapterTests
     public void Strings_round_trip_through_native()
     {
         using var data = SkData.MakeWithCString("héllo wörld") ?? throw new InvalidOperationException();
-        var bytes = data.AsSpan();
+        var bytes = data.ByteSpan;
         Assert.Equal("héllo wörld\0", System.Text.Encoding.UTF8.GetString(bytes));
     }
 

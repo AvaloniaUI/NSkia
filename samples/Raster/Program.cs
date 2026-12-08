@@ -45,6 +45,7 @@ paint.Color = SkColor.FromRgb(255, 255, 255);
 canvas.DrawString("NSkia", 24, 60, font, paint);
 
 using var image = surface.MakeImageSnapshot() ?? throw new InvalidOperationException("Snapshot failed");
-using var png = image.EncodeToPng() ?? throw new InvalidOperationException("PNG encoding failed");
-File.WriteAllBytes(output, png.AsSpan());
+using var options = new SkPngEncoder.Options();
+using var png = SkPngEncoder.Encode(null, image, options) ?? throw new InvalidOperationException("PNG encoding failed");
+File.WriteAllBytes(output, png.ByteSpan);
 Console.WriteLine($"Wrote {output} ({png.Size} bytes)");

@@ -49,7 +49,10 @@ public static class Verify
             Console.WriteLine($"{scenario.Name,-24} {share,17:P2} {maxDelta,18}  {(ok ? "same" : "DIFFERENT")}");
             if (outDir != null)
             {
-                nskia.Surface.SaveAsPng(Path.Combine(outDir, $"{scenario.Name}.nskia.png"));
+                using (var nskiaImage = nskia.Surface.MakeImageSnapshot()!)
+                using (var options = new SkPngEncoder.Options())
+                using (var png = SkPngEncoder.Encode(null, nskiaImage, options)!)
+                    File.WriteAllBytes(Path.Combine(outDir, $"{scenario.Name}.nskia.png"), png.ByteSpan);
                 using var image = skiaSharp.Surface.Snapshot();
                 using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
                 File.WriteAllBytes(Path.Combine(outDir, $"{scenario.Name}.skiasharp.png"), data.ToArray());
