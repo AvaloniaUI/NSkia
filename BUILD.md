@@ -21,7 +21,7 @@ C# never calls a mangled C++ symbol. The same managed assembly serves every plat
 | `NSkia.Native.android-arm64`, `.android-x64` | `libnskia.so`. API level 24 or newer. |
 | `NSkia.Native.ios`, `.tvos` | `libnskia.framework` for devices and simulators. iOS and tvOS 15 or newer. |
 | `NSkia.Native.maccatalyst` | `libnskia.framework` (zipped), arm64 and x64. Mac Catalyst 15 or newer. |
-| `NSkia.Native.browser-wasm` | Static libraries linked by the `wasm-tools` workload: Emscripten 3.1.56 for `net10.0`, 6.0.3 for `net11.0`. |
+| `NSkia.Native.browser-wasm` | Static libraries linked by the `wasm-tools` workload: Emscripten 3.1.56 for `net10.0`, 6.0.3 for `net11.0`. WebAssembly needs `net10.0` or later. |
 
 Each native package has a README with the Skia commit and build, and `THIRD-PARTY-NOTICES.txt` with the
 licenses of Skia and its dependencies.

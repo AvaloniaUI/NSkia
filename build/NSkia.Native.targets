@@ -65,6 +65,10 @@
 
     <Import Project="../native/packaging/NSkia.Native.android.targets" />
 
+    <Target Name="NSkiaCheckWasmTargetFramework" BeforeTargets="Build" Condition="'$(_NSkiaPlatform)' == 'browser' and $([MSBuild]::VersionLessThan($(TargetFrameworkVersion), '10.0'))">
+        <Error Text="NSkia on WebAssembly needs net10.0 or later; $(TargetFramework) is not supported." />
+    </Target>
+
     <Target Name="NSkiaCheckNative" BeforeTargets="Build">
         <Error Condition="!Exists('%(NSkiaNativeAsset.Identity)')" Text="%(NSkiaNativeAsset.Identity) is missing: build it with ./build.sh Native --rid &lt;target&gt; on its host" />
     </Target>
