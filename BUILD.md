@@ -88,8 +88,9 @@ More examples are in `samples/`:
   `SkFontMgr` wrappers are shared per native object.
 - `const char*`, `std::string_view`, `SkString` and `std::string` parameters accept `string`. A
   `(const char*, size_t)` pair also accepts UTF-8 bytes as `ReadOnlySpan<byte>`.
-  `SkSpan<T>`, `std::vector<T>` and pointer and count pairs accept spans. Spans of wrapper classes
-  (`SkRuntimeEffect.ChildPtr`) are copied into the call.
+  `SkSpan<T>`, `std::vector<T>` and pointer and count pairs accept spans. A fixed-extent
+  `SkSpan<T, N>` takes a span of exactly N elements and throws `ArgumentException` otherwise. Spans of
+  wrapper classes (`SkRuntimeEffect.ChildPtr`) are copied into the call.
 - Free functions are static methods of the class their header names, without the library prefix:
   `SkColors.ColorSetARGB`, `SkImageInfoFunctions.ColorTypeBytesPerPixel`, `Skcms.Parse`.
 - Text APIs that take bytes and an `SkTextEncoding` also take a `string` (`font.MeasureText("NSkia")`).

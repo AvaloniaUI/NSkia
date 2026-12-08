@@ -141,6 +141,9 @@ sealed record TTemplate(string Kind, IReadOnlyList<TRef> Args, IReadOnlyList<boo
 {
     public override string Cpp => Spelling;
     public TRef Arg0 => Args[0];
+
+    /// <summary>The element count of a fixed-extent SkSpan&lt;T, N&gt;; null for a dynamic extent.</summary>
+    public int? Extent { get; init; }
 }
 
 /// <summary>std::chrono::duration with a period of <paramref name="Num"/>/<paramref name="Den"/> seconds: a TimeSpan in C#.</summary>
@@ -388,6 +391,14 @@ sealed class TypeResolver(ModelRegistry registry)
         }
         if (args.Count == 0)
             return new TUnsupported(full, $"template {kind} without arguments");
+        if (kind == "span")
+        {
+            // SkSpan<T, N>: SkDynamicExtent arrives as -1.
+            var extentArg = c.TemplateSpecializedArguments.Count > 1 ? c.TemplateSpecializedArguments[1] : null;
+            int? extent = extentArg is { ArgKind: CppTemplateArgumentKind.AsInteger, ArgAsInteger: >= 0 and <= int.MaxValue } e ? (int)e.ArgAsInteger : null;
+            var elem = (consts[0] ? "const " : "") + args[0].Cpp;
+            return new TTemplate(kind, [args[0]], [consts[0]], extent is { } n ? $"SkSpan<{elem}, {n}>" : $"SkSpan<{elem}>") { Extent = extent };
+        }
         return new TTemplate(kind, args, consts, Spell(kind, args, consts, full));
     }
 
@@ -400,7 +411,6 @@ sealed class TypeResolver(ModelRegistry registry)
         {
             "sk_sp" => $"sk_sp<{A(0)}>",
             "unique_ptr" => $"std::unique_ptr<{A(0)}>",
-            "span" => $"SkSpan<{A(0)}>",
             "optional" => $"std::optional<{A(0)}>",
             "vector" => $"std::vector<{A(0)}>",
             "function" when args[0] is TFnPtr f => $"std::function<{f.Signature}>",

@@ -628,7 +628,9 @@ static class Marshal
             {
                 var elem = t.Arg0;
                 var isConst = t.ArgConst[0] || t.Kind == "vector";
-                var cppT = t.Kind == "span" ? $"SkSpan<{(t.ArgConst[0] ? "const " : "")}{elem.Cpp}>" : $"std::vector<{elem.Cpp}>";
+                var cppT = t.Kind == "span" ? t.Cpp : $"std::vector<{elem.Cpp}>";
+                if (t.Extent is { } extent)
+                    plan.CsPre.Add($"if ({name}.Length != {extent}) throw new global::System.ArgumentException(\"Expected {extent} elements.\", nameof({name}));");
                 if (elem is TTemplate { Kind: "span", Arg0: TTemplate { Kind: "sk_sp", Arg0: TClass { Class: { IsRefCounted: true } ic } } } && isConst && t.Kind == "span")
                 {
                     // A span of spans of ref-counted objects (PrecompileChildOptions): arrays of wrappers, flattened
@@ -724,7 +726,7 @@ static class Marshal
                     plan.CParams.Add(("const char* const*", c));
                     plan.CParams.Add(("size_t", c + "_n"));
                     plan.CppPre.Add($"auto __v{plan.Index} = nskia::string_vector<{strType}>({c}, {c}_n);");
-                    plan.CppArg = t.Kind == "span" ? $"SkSpan<const {strType}>(__v{plan.Index})" : $"__v{plan.Index}";
+                    plan.CppArg = t.Kind == "span" ? $"{cppT}(__v{plan.Index})" : $"__v{plan.Index}";
                     plan.RawParams.Add(("byte**", name));
                     plan.RawParams.Add(("nuint", name + "Length"));
                     plan.PubType = "global::System.ReadOnlySpan<string>";
