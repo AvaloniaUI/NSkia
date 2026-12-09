@@ -1,7 +1,7 @@
 using System.Text;
-using NSkia.Svg;
+using Avalonia.NSkia.Svg;
 
-namespace NSkia.Tests;
+namespace Avalonia.NSkia.Tests;
 
 public class OptionalBindingTests
 {

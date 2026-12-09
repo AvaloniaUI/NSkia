@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using NSkia;
-using NSkia.Samples.Sdl;
+using Avalonia.NSkia;
+using Avalonia.NSkia.Samples.Sdl;
 using SDL3;
 
 // An SDL3 window that draws with Ganesh GL, Ganesh Vulkan or Graphite Vulkan.
@@ -50,7 +50,7 @@ SDL.DestroyWindow(window);
 SDL.Quit();
 Console.WriteLine($"{backend.Name}: done");
 
-namespace NSkia.Samples.Sdl
+namespace Avalonia.NSkia.Samples.Sdl
 {
     interface IWindowBackend : IDisposable
     {

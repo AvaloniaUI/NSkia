@@ -1,6 +1,6 @@
-using NSkia.Runtime;
+using Avalonia.NSkia.Runtime;
 
-namespace NSkia.Gpu.Ganesh
+namespace Avalonia.NSkia.Gpu.Ganesh
 {
     public partial class GrDirectContext
     {
@@ -18,7 +18,7 @@ namespace NSkia.Gpu.Ganesh
     }
 }
 
-namespace NSkia.Gpu.Graphite
+namespace Avalonia.NSkia.Gpu.Graphite
 {
     public partial class Context
     {

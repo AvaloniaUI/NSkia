@@ -1,4 +1,4 @@
-namespace NSkia.Benchmarks;
+namespace Avalonia.NSkia.Benchmarks;
 
 /// <summary>
 /// Runs each drawing scenario once with both libraries on a white surface and compares the pixels, so that the

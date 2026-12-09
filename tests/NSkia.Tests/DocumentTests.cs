@@ -1,4 +1,4 @@
-namespace NSkia.Tests;
+namespace Avalonia.NSkia.Tests;
 
 /// <summary>PDF and multi-picture documents.</summary>
 public class DocumentTests
@@ -121,7 +121,7 @@ public class Utf8SpanTests
     public void Skottie_animation_from_utf8_bytes()
     {
         var json = File.ReadAllBytes(TestAssets.Fixture("square.json"));
-        using var animation = NSkia.Skottie.Animation.Make(json.AsSpan()) ?? throw new InvalidOperationException("skottie");
+        using var animation = Avalonia.NSkia.Skottie.Animation.Make(json.AsSpan()) ?? throw new InvalidOperationException("skottie");
         Assert.True(animation.Duration > 0);
     }
 }

@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
-using NSkia;
-using NSkia.Gallery;
+using Avalonia.NSkia;
+using Avalonia.NSkia.Gallery;
 
 // The gallery in a browser: Skia draws into a pixel buffer that main.js copies into a canvas each frame.
 // Click the right or left half of the canvas to switch pages.

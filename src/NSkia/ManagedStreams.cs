@@ -1,4 +1,4 @@
-namespace NSkia;
+namespace Avalonia.NSkia;
 
 /// <summary>
 /// An <c>SkStreamAsset</c> that reads a .NET <see cref="Stream"/>. Pass <see cref="ManagedSkStreamAsset.Native"/> where

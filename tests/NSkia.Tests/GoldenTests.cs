@@ -1,4 +1,4 @@
-namespace NSkia.Tests;
+namespace Avalonia.NSkia.Tests;
 
 /// <summary>Raster goldens: each scene drawn to a raster surface and compared with tests/goldens.</summary>
 public class GoldenTests

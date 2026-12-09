@@ -1,8 +1,8 @@
-using NSkia.Gpu;
-using NSkia.Gpu.Ganesh;
+using Avalonia.NSkia.Gpu;
+using Avalonia.NSkia.Gpu.Ganesh;
 using SDL3;
 
-namespace NSkia.Samples.Sdl;
+namespace Avalonia.NSkia.Samples.Sdl;
 
 /// <summary>Ganesh GL: an SDL GL context, an interface from SDL_GL_GetProcAddress, and the window's framebuffer 0.</summary>
 sealed class GlBackend : IWindowBackend

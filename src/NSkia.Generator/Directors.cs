@@ -10,7 +10,7 @@ namespace NSkia.Generator;
 /// </summary>
 sealed class Directors(BindingConfig config, ModelRegistry registry, Builder builder)
 {
-    const string Rt = "global::NSkia.Runtime";
+    const string Rt = "global::Avalonia.NSkia.Runtime";
 
     /// <summary>C++ subclass definitions, emitted before the thunks of their module.</summary>
     public List<(ModuleConfig Module, string Header, string Code)> CppDefinitions { get; } = new();
@@ -199,7 +199,7 @@ sealed class Directors(BindingConfig config, ModelRegistry registry, Builder bui
         }
 
         // C#: the Managed class.
-        var native = $"global::NSkia.Interop.Native.{cls.Module.NativeClass}";
+        var native = $"global::Avalonia.NSkia.Interop.Native.{cls.Module.NativeClass}";
         var sb = Cs.TryGetValue(cls.Module, out var existing) ? existing : Cs[cls.Module] = new StringBuilder();
         var full = cls.CsFullName.StartsWith("global::", StringComparison.Ordinal) ? cls.CsFullName["global::".Length..] : cls.CsFullName;
         var ns = full.Substring(0, full.LastIndexOf('.'));
@@ -383,9 +383,9 @@ sealed class Directors(BindingConfig config, ModelRegistry registry, Builder bui
             case TPrim p:
                 return new Conv
                 {
-                    CType = p.CAbi, RawCs = p.CsRaw, PubCs = p.IsSkColor ? "global::NSkia.SkColor" : p.CsRaw,
+                    CType = p.CAbi, RawCs = p.CsRaw, PubCs = p.IsSkColor ? "global::Avalonia.NSkia.SkColor" : p.CsRaw,
                     CppToC = a => $"static_cast<{p.CAbi}>({a})", CToCpp = a => $"static_cast<{p.Cpp}>({a})",
-                    RawToPub = a => p.IsSkColor ? $"new global::NSkia.SkColor({a})" : a, PubToRaw = a => p.IsSkColor ? $"{a}.Value" : a,
+                    RawToPub = a => p.IsSkColor ? $"new global::Avalonia.NSkia.SkColor({a})" : a, PubToRaw = a => p.IsSkColor ? $"{a}.Value" : a,
                 };
             case TEnum e:
                 return new Conv

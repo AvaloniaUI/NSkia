@@ -1,7 +1,7 @@
 // Ported from Skia's docs/examples (BSD 3-Clause, see samples/Examples/LICENSE-skia).
 using System.Text;
 
-namespace NSkia.Examples;
+namespace Avalonia.NSkia.Examples;
 
 static class MiscFiddles
 {
@@ -222,7 +222,7 @@ static class MiscFiddles
         var ii = SkImageInfo.Make(650, 480, SkColorType.ARGB_4444, SkAlphaType.Premul);
         var context = canvas.RecordingContext;
         using var surf = context != null && !forceRaster
-            ? SkSurfaces.RenderTarget(context, NSkia.Gpu.Budgeted.No, ii, 0, null)
+            ? SkSurfaces.RenderTarget(context, Avalonia.NSkia.Gpu.Budgeted.No, ii, 0, null)
             : SkSurfaces.Raster(ii);
         if (surf == null)
             return;

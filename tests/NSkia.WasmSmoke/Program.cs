@@ -1,6 +1,6 @@
 // Prints one line that ./build.sh WasmSmoke checks.
-using NSkia;
-using NSkia.Runtime;
+using Avalonia.NSkia;
+using Avalonia.NSkia.Runtime;
 
 using var surface = SkSurfaces.Raster(SkImageInfo.MakeN32Premul(64, 64, SkColorSpace.SRGB))!;
 var canvas = surface.Canvas;

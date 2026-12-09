@@ -3,12 +3,12 @@
 {
   // C++ namespace -> C# namespace. A module can override an entry with its own "namespaceMap".
   "namespaceMap": {
-    "skgpu": "NSkia.Gpu",
-    "skhdr": "NSkia.Hdr",
-    "skgpu::ganesh": "NSkia.Gpu.Ganesh",
-    "skgpu::graphite": "NSkia.Gpu.Graphite",
-    "skottie": "NSkia.Skottie",
-    "skresources": "NSkia.Resources"
+    "skgpu": "Avalonia.NSkia.Gpu",
+    "skhdr": "Avalonia.NSkia.Hdr",
+    "skgpu::ganesh": "Avalonia.NSkia.Gpu.Ganesh",
+    "skgpu::graphite": "Avalonia.NSkia.Gpu.Graphite",
+    "skottie": "Avalonia.NSkia.Skottie",
+    "skresources": "Avalonia.NSkia.Resources"
   },
   // Header pattern -> preprocessor condition for its thunks. Where it is false the thunks are missing and calls throw
   // EntryPointNotFoundException.
@@ -62,7 +62,7 @@
   },
   "modules": {
     "core": {
-      "namespace": "NSkia",
+      "namespace": "Avalonia.NSkia",
       "headers": [
         "include/core/*.h", "include/effects/*.h", "include/pathops/*.h",
         "include/codec/*.h", "include/encode/*.h", "include/docs/SkPDFDocument.h", "include/docs/SkPDFJpegHelpers.h", "include/docs/SkMultiPictureDocument.h",
@@ -75,7 +75,7 @@
       ]
     },
     "ganesh": {
-      "namespace": "NSkia.Gpu.Ganesh",
+      "namespace": "Avalonia.NSkia.Gpu.Ganesh",
       "headers": [
         "include/gpu/ganesh/*.h", "include/gpu/ganesh/gl/*.h", "include/gpu/ganesh/vk/*.h", "include/gpu/*.h",
         "include/gpu/ganesh/gl/egl/*.h", "include/gpu/ganesh/gl/win/*.h", "include/gpu/ganesh/gl/mac/*.h",
@@ -83,31 +83,31 @@
       ]
     },
     "graphite": {
-      "namespace": "NSkia.Gpu.Graphite",
+      "namespace": "Avalonia.NSkia.Gpu.Graphite",
       "headers": [
         "include/gpu/graphite/*.h", "include/gpu/graphite/vk/*.h", "include/gpu/graphite/precompile/*.h", "include/gpu/graphite/vk/precompile/*.h",
         "include/android/graphite/SurfaceAndroid.h"
       ]
     },
     "vulkan": {
-      "namespace": "NSkia.Gpu.Vulkan",
-      "namespaceMap": { "skgpu": "NSkia.Gpu.Vulkan" },
+      "namespace": "Avalonia.NSkia.Gpu.Vulkan",
+      "namespaceMap": { "skgpu": "Avalonia.NSkia.Gpu.Vulkan" },
       "headers": ["include/gpu/vk/*.h"]
     },
     "shaper": {
-      "namespace": "NSkia.Shaper",
+      "namespace": "Avalonia.NSkia.Shaper",
       "headers": [
         "modules/skshaper/include/SkShaper.h", "modules/skshaper/include/SkShaper_factory.h",
         "modules/skshaper/include/SkShaper_coretext.h"
       ]
     },
-    "resources": { "namespace": "NSkia.Resources", "headers": ["modules/skresources/include/SkResources.h"] },
-    "skottie": { "namespace": "NSkia.Skottie", "headers": ["modules/skottie/include/*.h"] },
-    "svg": { "namespace": "NSkia.Svg", "headers": ["modules/svg/include/*.h", "include/svg/SkSVGCanvas.h"] },
+    "resources": { "namespace": "Avalonia.NSkia.Resources", "headers": ["modules/skresources/include/SkResources.h"] },
+    "skottie": { "namespace": "Avalonia.NSkia.Skottie", "headers": ["modules/skottie/include/*.h"] },
+    "svg": { "namespace": "Avalonia.NSkia.Svg", "headers": ["modules/svg/include/*.h", "include/svg/SkSVGCanvas.h"] },
     // Platform APIs, parsed with the platform's definitions and SDK declarations (bindings/sdk). Their thunks are compiled
     // only on that platform (headerGuards).
     "apple": {
-      "namespace": "NSkia",
+      "namespace": "Avalonia.NSkia",
       "headers": [
         "include/ports/SkFontMgr_mac_ct.h", "include/ports/SkTypeface_mac.h", "include/ports/SkImageGeneratorCG.h",
         "include/gpu/ganesh/mtl/*.h", "include/gpu/graphite/mtl/MtlBackendContext.h", "include/gpu/graphite/mtl/MtlGraphiteTypes_cpp.h"
@@ -116,7 +116,7 @@
       "includes": ["bindings/sdk/apple"]
     },
     "windows": {
-      "namespace": "NSkia",
+      "namespace": "Avalonia.NSkia",
       "headers": ["include/ports/SkTypeface_win.h", "include/ports/SkImageGeneratorWIC.h", "include/docs/SkXPSDocument.h", "include/gpu/ganesh/d3d/*.h"],
       "defines": ["SK_BUILD_FOR_WIN", "__forceinline=inline", "SK_DIRECT3D", "SK_GANESH", "SK_FONTMGR_DIRECTWRITE_AVAILABLE"],
       "includes": ["bindings/sdk/windows"]

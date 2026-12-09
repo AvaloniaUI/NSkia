@@ -1,4 +1,4 @@
-namespace NSkia;
+namespace Avalonia.NSkia;
 
 public partial class SkColorSpace
 {

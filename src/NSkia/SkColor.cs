@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 
-namespace NSkia;
+namespace Avalonia.NSkia;
 
 /// <summary>
 /// A 32-bit unpremultiplied ARGB color (<c>SkColor</c>). Used wherever C++ declares <c>SkColor</c>; it has the

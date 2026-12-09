@@ -1,6 +1,6 @@
-using NSkia.Examples;
+using Avalonia.NSkia.Examples;
 
-namespace NSkia.Tests;
+namespace Avalonia.NSkia.Tests;
 
 /// <summary>Runs every example ported from Skia's docs/examples (samples/Examples) on a raster surface.</summary>
 public class FiddleTests

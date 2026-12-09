@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
-using NSkia.Runtime;
+using Avalonia.NSkia.Runtime;
 
 
-namespace NSkia.Tests;
+namespace Avalonia.NSkia.Tests;
 
 /// <summary>Paths of test assets and goldens.</summary>
 public static class TestAssets

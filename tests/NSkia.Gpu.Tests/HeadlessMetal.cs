@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace NSkia.Gpu.Tests;
+namespace Avalonia.NSkia.Gpu.Tests;
 
 /// <summary>The system Metal device and a command queue, through the Objective-C runtime (macOS only).</summary>
 public sealed unsafe partial class HeadlessMetal : IDisposable

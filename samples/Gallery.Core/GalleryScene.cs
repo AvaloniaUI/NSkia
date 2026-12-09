@@ -1,7 +1,7 @@
-using NSkia.Skottie;
-using NSkia.Svg;
+using Avalonia.NSkia.Skottie;
+using Avalonia.NSkia.Svg;
 
-namespace NSkia.Gallery;
+namespace Avalonia.NSkia.Gallery;
 
 /// <summary>
 /// The gallery pages: Skottie playback and SVG rendering. Every head draws them with <see cref="Draw"/>. The assets

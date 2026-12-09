@@ -1,16 +1,16 @@
 using System.Runtime.InteropServices;
-using NSkia.Gpu;
-using NSkia.Gpu.Ganesh;
-using NSkia.Gpu.Graphite;
-using NSkia.Gpu.Vulkan;
+using Avalonia.NSkia.Gpu;
+using Avalonia.NSkia.Gpu.Ganesh;
+using Avalonia.NSkia.Gpu.Graphite;
+using Avalonia.NSkia.Gpu.Vulkan;
 using SDL3;
 using Silk.NET.Core.Native;
 using Silk.NET.Vulkan;
 using Silk.NET.Vulkan.Extensions.KHR;
 using Image = Silk.NET.Vulkan.Image;
-using GraphiteSubmitInfo = NSkia.Gpu.Graphite.SubmitInfo;
+using GraphiteSubmitInfo = Avalonia.NSkia.Gpu.Graphite.SubmitInfo;
 
-namespace NSkia.Samples.Sdl;
+namespace Avalonia.NSkia.Samples.Sdl;
 
 /// <summary>
 /// Ganesh Vulkan or Graphite Vulkan on an SDL window: a VkSurfaceKHR from SDL, a swapchain, and one Skia surface per
@@ -40,7 +40,7 @@ sealed unsafe class VulkanBackend(bool graphite) : IWindowBackend
 
     VulkanBackendContext? _backend;
     GrDirectContext? _ganesh;
-    NSkia.Gpu.Graphite.Context? _graphite;
+    Avalonia.NSkia.Gpu.Graphite.Context? _graphite;
     Recorder? _recorder;
 
     public string Name => graphite ? "Graphite Vulkan" : "Ganesh Vulkan";

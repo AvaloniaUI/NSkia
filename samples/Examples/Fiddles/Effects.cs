@@ -1,7 +1,7 @@
 // Ported from Skia's docs/examples (BSD 3-Clause, see samples/Examples/LICENSE-skia).
 using System.Runtime.InteropServices;
 
-namespace NSkia.Examples;
+namespace Avalonia.NSkia.Examples;
 
 static class EffectsFiddles
 {

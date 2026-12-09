@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 
-namespace NSkia.Benchmarks;
+namespace Avalonia.NSkia.Benchmarks;
 
 /// <summary>
 /// A stopwatch run of the scenarios: about half a second per library after a warm-up. For a quick look while

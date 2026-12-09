@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace NSkia.Gpu.Tests;
+namespace Avalonia.NSkia.Gpu.Tests;
 
 /// <summary>A Direct3D 12 device and command queue on the WARP software adapter (Windows only).</summary>
 public sealed unsafe partial class HeadlessD3D : IDisposable

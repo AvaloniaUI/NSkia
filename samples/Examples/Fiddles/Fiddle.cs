@@ -1,7 +1,7 @@
 // Ported from Skia's docs/examples (BSD 3-Clause, see samples/Examples/LICENSE-skia).
 using System.Reflection;
 
-namespace NSkia.Examples;
+namespace Avalonia.NSkia.Examples;
 
 /// <summary>Marks a static <c>void (SkCanvas)</c> method as a fiddle of the given size.</summary>
 [AttributeUsage(AttributeTargets.Method)]

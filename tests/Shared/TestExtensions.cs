@@ -1,4 +1,4 @@
-using NSkia;
+using Avalonia.NSkia;
 
 /// <summary>Shortcuts the tests use for data and encoding.</summary>
 internal static class TestExtensions

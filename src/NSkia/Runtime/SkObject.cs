@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 
-namespace NSkia.Runtime;
+namespace Avalonia.NSkia.Runtime;
 
 /// <summary>
 /// Base of every wrapper around a native Skia object. A wrapper is empty (no handle), live, or disposed.

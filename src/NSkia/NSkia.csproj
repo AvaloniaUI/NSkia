@@ -14,7 +14,6 @@
         <PublicSign>true</PublicSign>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <AssemblyName>Avalonia.NSkia</AssemblyName>
-        <RootNamespace>NSkia</RootNamespace>
         <PackageId>Avalonia.NSkia</PackageId>
         <Description>Slim, generated .NET bindings to Skia (Skia $(NSkiaTag)).</Description>
         <PackageTags>skia;graphics;2d;nativeaot</PackageTags>

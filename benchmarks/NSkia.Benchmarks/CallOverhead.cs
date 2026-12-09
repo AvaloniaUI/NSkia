@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using BenchmarkDotNet.Attributes;
-using NSkia;
+using Avalonia.NSkia;
 
-namespace NSkia.Benchmarks;
+namespace Avalonia.NSkia.Benchmarks;
 
 static unsafe partial class Raw
 {

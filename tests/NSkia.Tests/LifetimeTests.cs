@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
-using NSkia.Runtime;
+using Avalonia.NSkia.Runtime;
 
-namespace NSkia.Tests;
+namespace Avalonia.NSkia.Tests;
 
 /// <summary>Ownership and lifetime rules.</summary>
 public class LifetimeTests

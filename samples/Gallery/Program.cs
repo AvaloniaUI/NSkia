@@ -1,8 +1,8 @@
 using System.Diagnostics;
-using NSkia;
-using NSkia.Gallery;
-using NSkia.Gpu;
-using NSkia.Gpu.Ganesh;
+using Avalonia.NSkia;
+using Avalonia.NSkia.Gallery;
+using Avalonia.NSkia.Gpu;
+using Avalonia.NSkia.Gpu.Ganesh;
 using SDL3;
 
 // The gallery on Linux, Windows and macOS (Gallery.Core draws the pages).

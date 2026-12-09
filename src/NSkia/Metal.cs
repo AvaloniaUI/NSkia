@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
-using NSkia.Interop;
-using NSkia.Runtime;
+using Avalonia.NSkia.Interop;
+using Avalonia.NSkia.Runtime;
 
-namespace NSkia.Interop
+namespace Avalonia.NSkia.Interop
 {
     public static unsafe partial class Native
     {
@@ -23,7 +23,7 @@ namespace NSkia.Interop
     }
 }
 
-namespace NSkia.Gpu.Ganesh
+namespace Avalonia.NSkia.Gpu.Ganesh
 {
     public static partial class GrDirectContexts
     {
@@ -61,7 +61,7 @@ namespace NSkia.Gpu.Ganesh
     }
 }
 
-namespace NSkia.Gpu.Graphite
+namespace Avalonia.NSkia.Gpu.Graphite
 {
     public static partial class ContextFactory
     {

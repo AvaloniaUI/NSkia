@@ -1,6 +1,6 @@
 using SkiaSharp;
 
-namespace NSkia.Benchmarks;
+namespace Avalonia.NSkia.Benchmarks;
 
 /// <summary>
 /// The scenarios <see cref="Compare"/> runs. Each one is written twice, with each library's usual API, and both

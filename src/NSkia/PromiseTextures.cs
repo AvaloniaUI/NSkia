@@ -1,10 +1,10 @@
 using System.Runtime.InteropServices;
-using NSkia.Gpu;
-using NSkia.Gpu.Graphite;
-using NSkia.Interop;
-using NSkia.Runtime;
+using Avalonia.NSkia.Gpu;
+using Avalonia.NSkia.Gpu.Graphite;
+using Avalonia.NSkia.Interop;
+using Avalonia.NSkia.Runtime;
 
-namespace NSkia.Interop
+namespace Avalonia.NSkia.Interop
 {
     public static unsafe partial class Native
     {
@@ -30,7 +30,7 @@ namespace NSkia.Interop
     }
 }
 
-namespace NSkia.Gpu.Graphite
+namespace Avalonia.NSkia.Gpu.Graphite
 {
     /// <summary>
     /// The textures of a promise image (<c>SkImages::PromiseTextureFrom</c>). Skia calls <see cref="Fulfill"/> when a
@@ -124,7 +124,7 @@ namespace NSkia.Gpu.Graphite
     }
 }
 
-namespace NSkia
+namespace Avalonia.NSkia
 {
     public static unsafe partial class SkImages
     {
@@ -134,7 +134,7 @@ namespace NSkia
         /// <see cref="PromiseTextureSource.ImageReleased"/>.
         /// </summary>
         public static SkImage? PromiseTextureFrom(Recorder recorder, SkISize dimensions, TextureInfo textureInfo, in SkColorInfo colorInfo,
-            Origin origin, NSkia.Gpu.Graphite.Volatile isVolatile, PromiseTextureSource source, string? label = null)
+            Origin origin, Avalonia.NSkia.Gpu.Graphite.Volatile isVolatile, PromiseTextureSource source, string? label = null)
         {
             ArgumentNullException.ThrowIfNull(recorder);
             ArgumentNullException.ThrowIfNull(textureInfo);
@@ -158,7 +158,7 @@ namespace NSkia
         /// (<c>SkImages::PromiseTextureFromYUVA</c>).
         /// </summary>
         public static SkImage? PromiseTextureFromYUVA(Recorder recorder, YUVABackendTextureInfo info, SkColorSpace? colorSpace,
-            NSkia.Gpu.Graphite.Volatile isVolatile, PromiseTextureSource source, string? label = null)
+            Avalonia.NSkia.Gpu.Graphite.Volatile isVolatile, PromiseTextureSource source, string? label = null)
         {
             ArgumentNullException.ThrowIfNull(recorder);
             ArgumentNullException.ThrowIfNull(info);

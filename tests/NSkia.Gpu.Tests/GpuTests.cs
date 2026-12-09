@@ -1,11 +1,11 @@
-using NSkia.Gpu.Ganesh;
-using NSkia.Gpu.Graphite;
-using NSkia.Tests;
+using Avalonia.NSkia.Gpu.Ganesh;
+using Avalonia.NSkia.Gpu.Graphite;
+using Avalonia.NSkia.Tests;
 
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
-[assembly: AssemblyFixture(typeof(NSkia.Gpu.Tests.BackendsCleanup))]
+[assembly: AssemblyFixture(typeof(Avalonia.NSkia.Gpu.Tests.BackendsCleanup))]
 
-namespace NSkia.Gpu.Tests;
+namespace Avalonia.NSkia.Gpu.Tests;
 
 /// <summary>Creates each headless backend once. Without a backend, tests skip locally and fail when CI=true.</summary>
 public static class Backends
@@ -142,7 +142,7 @@ public static class Backends
         {
             gl.MakeCurrent();
             Gc.Full();
-            NSkia.Runtime.ReleaseQueue.Drain();
+            Avalonia.NSkia.Runtime.ReleaseQueue.Drain();
             gl.Dispose();
         }
     }
@@ -348,7 +348,7 @@ public class GpuResourceTests
     {
         var vulkan = Backends.Vulkan;
         var backend = vulkan.BackendContext;
-        using var extensions = new NSkia.Gpu.Vulkan.VulkanExtensions();
+        using var extensions = new Avalonia.NSkia.Gpu.Vulkan.VulkanExtensions();
         extensions.Init(vulkan.ProcAddr, static (procs, name, instance, device) => device != 0
                 ? ((delegate* unmanaged<nint, nint, nint>)procs.Device)(device, name)
                 : ((delegate* unmanaged<nint, nint, nint>)procs.Instance)(instance, name),
@@ -399,7 +399,7 @@ public class GpuResourceTests
         var context = Backends.Graphite;
         using var recorder = context.MakeRecorder() ?? throw new InvalidOperationException();
         // VK_FORMAT_R8G8B8A8_UNORM, optimal tiling, sampled and transfer usage, exclusive sharing, color aspect.
-        using var vk = new VulkanTextureInfo(1, Mipmapped.No, 0, 37, 0, 0x7, 0, 1, new NSkia.Gpu.Vulkan.VulkanYcbcrConversionInfo());
+        using var vk = new VulkanTextureInfo(1, Mipmapped.No, 0, 37, 0, 0x7, 0, 1, new Avalonia.NSkia.Gpu.Vulkan.VulkanYcbcrConversionInfo());
         using var info = TextureInfos.MakeVulkan(vk);
         using var texture = recorder.CreateBackendTexture(new SkISize { Width = 8, Height = 8 }, info);
         Assert.True(texture.IsValid);
@@ -412,7 +412,7 @@ public class GpuResourceTests
         }
         var source = new OneTexture(texture);
         using (var image = SkImages.PromiseTextureFrom(recorder, new SkISize { Width = 8, Height = 8 }, info,
-                   new SkColorInfo(SkColorType.RGBA_8888, SkAlphaType.Premul, null), Origin.TopLeft, NSkia.Gpu.Graphite.Volatile.No, source)
+                   new SkColorInfo(SkColorType.RGBA_8888, SkAlphaType.Premul, null), Origin.TopLeft, Avalonia.NSkia.Gpu.Graphite.Volatile.No, source)
                ?? throw new InvalidOperationException("PromiseTextureFrom failed"))
         {
             var target = SkImageInfo.MakeN32Premul(8, 8);

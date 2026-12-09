@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 
-namespace NSkia.Interop
+namespace Avalonia.NSkia.Interop
 {
-    /// <summary>Native twin of <see cref="NSkia.SkColorInfo"/> (native/include/nskia_mirror.h).</summary>
+    /// <summary>Native twin of <see cref="Avalonia.NSkia.SkColorInfo"/> (native/include/nskia_mirror.h).</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct SkColorInfoTwin
     {
@@ -14,7 +14,7 @@ namespace NSkia.Interop
         public SkAlphaType AlphaType;
     }
 
-    /// <summary>Native twin of <see cref="NSkia.SkImageInfo"/>.</summary>
+    /// <summary>Native twin of <see cref="Avalonia.NSkia.SkImageInfo"/>.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct SkImageInfoTwin
     {
@@ -26,7 +26,7 @@ namespace NSkia.Interop
         public int Height;
     }
 
-    /// <summary>Native twin of <see cref="NSkia.SkPixmap"/>.</summary>
+    /// <summary>Native twin of <see cref="Avalonia.NSkia.SkPixmap"/>.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct SkPixmapTwin
     {
@@ -39,9 +39,9 @@ namespace NSkia.Interop
     }
 }
 
-namespace NSkia
+namespace Avalonia.NSkia
 {
-    using NSkia.Interop;
+    using Avalonia.NSkia.Interop;
 
     /// <summary>
     /// Color type, alpha type and color space (<c>SkColorInfo</c>). A mirror struct: it is built on the stack and

@@ -1,6 +1,6 @@
 using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Running;
-using NSkia.Benchmarks;
+using Avalonia.NSkia.Benchmarks;
 
 // dotnet run -c Release --project benchmarks/NSkia.Benchmarks -- --filter '*Compare*'     NSkia against SkiaSharp
 // dotnet run -c Release --project benchmarks/NSkia.Benchmarks -- --verify [DIR]          both libraries draw the same pixels

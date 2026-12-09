@@ -4,7 +4,7 @@
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <IsPackable>false</IsPackable>
-        <RootNamespace>NSkia.Gallery</RootNamespace>
+        <RootNamespace>Avalonia.NSkia.Gallery</RootNamespace>
     </PropertyGroup>
 
     <ItemGroup>

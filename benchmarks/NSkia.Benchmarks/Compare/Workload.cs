@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using SkiaSharp;
 
-namespace NSkia.Benchmarks;
+namespace Avalonia.NSkia.Benchmarks;
 
 /// <summary>
 /// One library's side of a scenario: a 512 x 512 raster surface, the objects the scenario set up, and the

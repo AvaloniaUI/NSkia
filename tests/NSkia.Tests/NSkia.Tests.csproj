@@ -9,7 +9,7 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <IsPackable>false</IsPackable>
         <IsTestProject>true</IsTestProject>
-        <RootNamespace>NSkia.Tests</RootNamespace>
+        <RootNamespace>Avalonia.NSkia.Tests</RootNamespace>
     </PropertyGroup>
 
     <ItemGroup>

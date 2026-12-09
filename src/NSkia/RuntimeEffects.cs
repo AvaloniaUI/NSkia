@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
-using NSkia.Runtime;
+using Avalonia.NSkia.Runtime;
 
-namespace NSkia.Interop
+namespace Avalonia.NSkia.Interop
 {
     public static unsafe partial class Native
     {
@@ -19,7 +19,7 @@ namespace NSkia.Interop
     }
 }
 
-namespace NSkia
+namespace Avalonia.NSkia
 {
     public unsafe partial class SkRuntimeEffectBuilder
     {

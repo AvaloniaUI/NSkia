@@ -1,8 +1,8 @@
 using CoreAnimation;
 using CoreGraphics;
 using Foundation;
-using NSkia;
-using NSkia.Gallery;
+using Avalonia.NSkia;
+using Avalonia.NSkia.Gallery;
 using UIKit;
 
 namespace GalleryApple;

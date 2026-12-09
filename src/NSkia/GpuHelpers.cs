@@ -1,9 +1,9 @@
 using System.Runtime.InteropServices;
-using NSkia.Gpu.Vulkan;
-using NSkia.Interop;
-using NSkia.Runtime;
+using Avalonia.NSkia.Gpu.Vulkan;
+using Avalonia.NSkia.Interop;
+using Avalonia.NSkia.Runtime;
 
-namespace NSkia.Interop
+namespace Avalonia.NSkia.Interop
 {
     public static unsafe partial class Native
     {
@@ -21,7 +21,7 @@ namespace NSkia.Interop
     }
 }
 
-namespace NSkia.Gpu.Ganesh
+namespace Avalonia.NSkia.Gpu.Ganesh
 {
     public partial class GrRecordingContext
     {
@@ -52,7 +52,7 @@ namespace NSkia.Gpu.Ganesh
     }
 }
 
-namespace NSkia.Gpu.Vulkan
+namespace Avalonia.NSkia.Gpu.Vulkan
 {
     public partial class VulkanBackendContext
     {
@@ -109,7 +109,7 @@ namespace NSkia.Gpu.Vulkan
     }
 }
 
-namespace NSkia.Gpu.Graphite
+namespace Avalonia.NSkia.Gpu.Graphite
 {
     public partial class Context
     {

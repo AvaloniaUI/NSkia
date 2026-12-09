@@ -1,4 +1,4 @@
-namespace NSkia.Tests;
+namespace Avalonia.NSkia.Tests;
 
 public class PathTests
 {
@@ -194,11 +194,11 @@ public class NamingTests
     [Fact]
     public void Types_keep_cpp_names_and_namespaces()
     {
-        Assert.Equal("NSkia", typeof(SkCanvas).Namespace);
-        Assert.Equal("NSkia.Gpu.Ganesh", typeof(NSkia.Gpu.Ganesh.GrDirectContext).Namespace);
-        Assert.Equal("NSkia.Gpu.Graphite", typeof(NSkia.Gpu.Graphite.Context).Namespace);
-        Assert.Equal("NSkia.Skottie", typeof(NSkia.Skottie.Animation).Namespace);
-        Assert.Equal("NSkia.Gpu.Vulkan", typeof(NSkia.Gpu.Vulkan.VulkanBackendContext).Namespace);
+        Assert.Equal("Avalonia.NSkia", typeof(SkCanvas).Namespace);
+        Assert.Equal("Avalonia.NSkia.Gpu.Ganesh", typeof(Avalonia.NSkia.Gpu.Ganesh.GrDirectContext).Namespace);
+        Assert.Equal("Avalonia.NSkia.Gpu.Graphite", typeof(Avalonia.NSkia.Gpu.Graphite.Context).Namespace);
+        Assert.Equal("Avalonia.NSkia.Skottie", typeof(Avalonia.NSkia.Skottie.Animation).Namespace);
+        Assert.Equal("Avalonia.NSkia.Gpu.Vulkan", typeof(Avalonia.NSkia.Gpu.Vulkan.VulkanBackendContext).Namespace);
         Assert.True(typeof(SkImageFilter).IsSubclassOf(typeof(SkFlattenable)));
     }
 }
@@ -240,8 +240,8 @@ public class BindingShapeTests
     [Fact]
     public void Bool_enums_use_one_for_true()
     {
-        Assert.Equal(1, (byte)NSkia.Gpu.Mipmapped.Yes);
-        Assert.Equal(1, (byte)NSkia.Gpu.Budgeted.Yes);
+        Assert.Equal(1, (byte)Avalonia.NSkia.Gpu.Mipmapped.Yes);
+        Assert.Equal(1, (byte)Avalonia.NSkia.Gpu.Budgeted.Yes);
     }
 
     [Fact]

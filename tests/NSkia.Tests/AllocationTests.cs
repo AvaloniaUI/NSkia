@@ -1,4 +1,4 @@
-namespace NSkia.Tests;
+namespace Avalonia.NSkia.Tests;
 
 /// <summary>
 /// Zero managed allocation on warmed-up paths: each path runs once to warm up, then in a loop,

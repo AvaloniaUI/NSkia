@@ -1,8 +1,8 @@
 using Android.Content;
 using Android.Graphics;
 using Android.Views;
-using NSkia;
-using NSkia.Gallery;
+using Avalonia.NSkia;
+using Avalonia.NSkia.Gallery;
 
 namespace GalleryAndroid;
 

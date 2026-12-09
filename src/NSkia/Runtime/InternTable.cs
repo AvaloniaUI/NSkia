@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace NSkia.Runtime;
+namespace Avalonia.NSkia.Runtime;
 
 /// <summary>
 /// Shared wrappers of immutable ref-counted types, keyed by native pointer.

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace NSkia.Tests;
+namespace Avalonia.NSkia.Tests;
 
 /// <summary>Platform APIs bound from the Apple and Windows headers (CoreText, CoreGraphics, DirectWrite, WIC, XPS).</summary>
 public partial class PlatformTests
@@ -36,7 +36,7 @@ public partial class PlatformTests
     public void CoreText_shaper_shapes_text()
     {
         RequireMac();
-        using var shaper = NSkia.Shaper.SkShapers.CT.CoreText();
+        using var shaper = Avalonia.NSkia.Shaper.SkShapers.CT.CoreText();
         Assert.NotNull(shaper);
     }
 
@@ -86,7 +86,7 @@ public partial class PlatformTests
             {
                 using var w = SkWStream.Borrow(dst, null)!;
                 using var o = new SkPngEncoder.Options();
-                unsafe { return SkPngEncoder.Encode(w, NSkia.SkPixmap.FromTwin(in *(NSkia.Interop.SkPixmapTwin*)src), o); }
+                unsafe { return SkPngEncoder.Encode(w, Avalonia.NSkia.SkPixmap.FromTwin(in *(Avalonia.NSkia.Interop.SkPixmapTwin*)src), o); }
             });
             using (var document = SkXPS.MakeDocument(stream.Native, factory, options) ?? throw new InvalidOperationException())
             {

@@ -1,8 +1,8 @@
 using System.Diagnostics;
-using NSkia;
-using NSkia.Examples;
-using NSkia.Gpu;
-using NSkia.Gpu.Ganesh;
+using Avalonia.NSkia;
+using Avalonia.NSkia.Examples;
+using Avalonia.NSkia.Gpu;
+using Avalonia.NSkia.Gpu.Ganesh;
 using SDL3;
 
 // Examples from Skia's docs/examples, ported to NSkia.

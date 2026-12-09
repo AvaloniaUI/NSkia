@@ -1,4 +1,4 @@
-namespace NSkia
+namespace Avalonia.NSkia
 {
     /// <summary>
     /// Gradient conveniences over the generated factories: start and end points, 32-bit colors, a checked

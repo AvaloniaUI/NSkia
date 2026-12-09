@@ -1,6 +1,6 @@
 using BenchmarkDotNet.Attributes;
 
-namespace NSkia.Benchmarks;
+namespace Avalonia.NSkia.Benchmarks;
 
 /// <summary>Every scenario in <see cref="Scenarios"/>, run with SkiaSharp (the baseline) and with NSkia.</summary>
 [MemoryDiagnoser]

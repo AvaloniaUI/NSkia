@@ -944,7 +944,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             {
                 case ClassKind.Mirror:
                     t.CParams.Add(($"const nskia_{owner.CIdent}*", "self"));
-                    t.RawParams.Add(($"global::NSkia.Interop.{owner.CsName}Twin*", "self"));
+                    t.RawParams.Add(($"global::Avalonia.NSkia.Interop.{owner.CsName}Twin*", "self"));
                     break;
                 case ClassKind.Blittable:
                     t.CParams.Add(((isConst ? "const " : "") + owner.CppName + "*", "self"));
@@ -1176,7 +1176,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
             }
             if (utf16Text && p.IsTextEncoding)
             {
-                rawArgs.Add("global::NSkia.SkTextEncoding.UTF16");
+                rawArgs.Add("global::Avalonia.NSkia.SkTextEncoding.UTF16");
                 continue;
             }
             if (utf16Text && p.Hidden && included.FirstOrDefault(x => x.TextEncoding != null) is { } text && p.RawArgs.Count == 1 && p.RawArgs[0].Contains($"{text.Name}.Length", StringComparison.Ordinal))
@@ -1248,7 +1248,7 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
                     cs.Params[i] = cs.Params[i] with { Default = null };
         }
 
-        var call = $"global::NSkia.Interop.Native.{thunk.Module.NativeClass}.{thunk.RawName}({string.Join(", ", rawArgs)})";
+        var call = $"global::Avalonia.NSkia.Interop.Native.{thunk.Module.NativeClass}.{thunk.RawName}({string.Join(", ", rawArgs)})";
         var body = new List<string>();
         if (config.DrainReleaseQueue.Contains(m.CppQualified, m.Signature))
             body.Add($"{Marshal.Rt}.ReleaseQueue.Drain();");
@@ -1694,8 +1694,8 @@ sealed class Builder(BindingConfig config, ModelRegistry registry)
                     literal = Convert.ToInt64(v) != 0 ? "true" : "false";
                     break;
                 case TPrim p when p.IsSkColor:
-                    cs.ReturnType = "global::NSkia.SkColor";
-                    literal = $"new global::NSkia.SkColor(0x{Convert.ToUInt32(Convert.ToInt64(v) & 0xFFFFFFFF):X8})";
+                    cs.ReturnType = "global::Avalonia.NSkia.SkColor";
+                    literal = $"new global::Avalonia.NSkia.SkColor(0x{Convert.ToUInt32(Convert.ToInt64(v) & 0xFFFFFFFF):X8})";
                     cs.Kind = CsMethodKind.StaticGetter;
                     break;
                 case TPrim p when p.Kind is CppPrimitiveKind.Float or CppPrimitiveKind.Double:

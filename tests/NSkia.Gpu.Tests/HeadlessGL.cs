@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
-using NSkia.Gpu.Ganesh;
+using Avalonia.NSkia.Gpu.Ganesh;
 
-namespace NSkia.Gpu.Tests;
+namespace Avalonia.NSkia.Gpu.Tests;
 
 /// <summary>
 /// A GL context without a window: EGL with the Mesa surfaceless platform. test-headless.sh selects llvmpipe.

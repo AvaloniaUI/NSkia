@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace NSkia.Interop
+namespace Avalonia.NSkia.Interop
 {
     public static unsafe partial class Native
     {
@@ -50,7 +50,7 @@ namespace NSkia.Interop
     }
 }
 
-namespace NSkia.Runtime
+namespace Avalonia.NSkia.Runtime
 {
     /// <summary>
     /// Loads the native library on the first native call, checks its binding hash and initializes Skia

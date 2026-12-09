@@ -1,5 +1,5 @@
 // Ported from Skia's docs/examples (BSD 3-Clause, see samples/Examples/LICENSE-skia).
-namespace NSkia.Examples;
+namespace Avalonia.NSkia.Examples;
 
 static class ColorFiddles
 {

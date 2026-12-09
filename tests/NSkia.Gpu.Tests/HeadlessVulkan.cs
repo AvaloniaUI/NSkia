@@ -1,9 +1,9 @@
 using System.Runtime.InteropServices;
-using NSkia.Gpu.Vulkan;
+using Avalonia.NSkia.Gpu.Vulkan;
 using Silk.NET.Core;
 using Silk.NET.Vulkan;
 
-namespace NSkia.Gpu.Tests;
+namespace Avalonia.NSkia.Gpu.Tests;
 
 /// <summary>A Vulkan device without a window (lavapipe under test-headless.sh), created with Silk.NET.Vulkan.</summary>
 public sealed unsafe class HeadlessVulkan : IDisposable

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace NSkia.Runtime;
+namespace Avalonia.NSkia.Runtime;
 
 /// <summary>
 /// Deferred release of objects that may hold GPU resources. Finalizers push

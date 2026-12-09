@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
 using System.Text;
 
-namespace NSkia.Runtime;
+namespace Avalonia.NSkia.Runtime;
 
 /// <summary>
 /// UTF-8 conversion of a string argument with a terminating NUL. Uses the caller's stack buffer up to

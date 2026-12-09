@@ -1,4 +1,4 @@
-using NSkia;
+using Avalonia.NSkia;
 
 // Draws a scene to a raster surface and writes it as PNG. No windowing dependency.
 var output = args.Length > 0 ? args[0] : "out.png";

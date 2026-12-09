@@ -1,9 +1,9 @@
 using System.Text;
-using NSkia.Resources;
-using NSkia.Skottie;
-using NSkia.Svg;
+using Avalonia.NSkia.Resources;
+using Avalonia.NSkia.Skottie;
+using Avalonia.NSkia.Svg;
 
-namespace NSkia.Tests;
+namespace Avalonia.NSkia.Tests;
 
 public class DirectorTests
 {
@@ -321,9 +321,9 @@ public class LargerShapeTests
     [Fact]
     public void Alternate_images_round_trip_as_wrappers()
     {
-        using var toneMap = new NSkia.Hdr.AdaptiveGlobalToneMap.HeadroomAdaptiveToneMap();
-        using var a = new NSkia.Hdr.AdaptiveGlobalToneMap.AlternateImage { HdrHeadroom = 1.5f };
-        using var b = new NSkia.Hdr.AdaptiveGlobalToneMap.AlternateImage { HdrHeadroom = 3f };
+        using var toneMap = new Avalonia.NSkia.Hdr.AdaptiveGlobalToneMap.HeadroomAdaptiveToneMap();
+        using var a = new Avalonia.NSkia.Hdr.AdaptiveGlobalToneMap.AlternateImage { HdrHeadroom = 1.5f };
+        using var b = new Avalonia.NSkia.Hdr.AdaptiveGlobalToneMap.AlternateImage { HdrHeadroom = 3f };
         toneMap.AlternateImages = [a, b];
         var images = toneMap.AlternateImages;
         Assert.Equal(2, images.Length);
@@ -335,11 +335,11 @@ public class LargerShapeTests
     {
         using var result = SkRuntimeEffect.MakeForShader("uniform shader child; half4 main(float2 p) { return child.eval(p); }");
         var effect = result.Effect ?? throw new InvalidOperationException();
-        using (var color = NSkia.Gpu.Graphite.PrecompileShaders.Color() ?? throw new InvalidOperationException())
+        using (var color = Avalonia.NSkia.Gpu.Graphite.PrecompileShaders.Color() ?? throw new InvalidOperationException())
         {
-            using var shader = NSkia.Gpu.Graphite.PrecompileRuntimeEffects.MakePrecompileShader(effect, [[color]]);
+            using var shader = Avalonia.NSkia.Gpu.Graphite.PrecompileRuntimeEffects.MakePrecompileShader(effect, [[color]]);
             Assert.NotNull(shader);
-            using var explicitSpace = NSkia.Gpu.Graphite.PrecompileShaders.WorkingColorSpaceExplicit([color], [(SkColorSpace.SRGB, SkColorSpace.SRGB)]);
+            using var explicitSpace = Avalonia.NSkia.Gpu.Graphite.PrecompileShaders.WorkingColorSpaceExplicit([color], [(SkColorSpace.SRGB, SkColorSpace.SRGB)]);
             Assert.NotNull(explicitSpace);
         }
     }
@@ -348,7 +348,7 @@ public class LargerShapeTests
     public void Device_lost_proc_installs_a_trampoline_and_its_context()
     {
         if (OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() || OperatingSystem.IsBrowser()) Assert.Skip("no Vulkan in this archive");
-        using var context = new NSkia.Gpu.Vulkan.VulkanBackendContext();
+        using var context = new Avalonia.NSkia.Gpu.Vulkan.VulkanBackendContext();
         context.SetDeviceLostProc(0, (_, description, addresses, vendors, data) => { });
         Assert.NotEqual(0, context.GetDeviceLostProc());
         Assert.NotEqual(0, context.DeviceLostContext);

@@ -1,7 +1,7 @@
 using BenchmarkDotNet.Attributes;
-using NSkia;
+using Avalonia.NSkia;
 
-namespace NSkia.Benchmarks;
+namespace Avalonia.NSkia.Benchmarks;
 
 /// <summary>Zero-allocation paths (mirrors tests/NSkia.Tests/AllocationTests.cs).</summary>
 [MemoryDiagnoser]

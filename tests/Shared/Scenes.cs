@@ -1,7 +1,7 @@
-using NSkia.Skottie;
-using NSkia.Svg;
+using Avalonia.NSkia.Skottie;
+using Avalonia.NSkia.Svg;
 
-namespace NSkia.Tests;
+namespace Avalonia.NSkia.Tests;
 
 /// <summary>A scene that draws the same picture on any canvas (raster and GPU goldens share these).</summary>
 public sealed record Scene(string Name, int Width, int Height, Action<SkCanvas> Draw);

@@ -35,7 +35,7 @@ archive.
 ## Example
 
 ```csharp
-using NSkia;
+using Avalonia.NSkia;
 
 var info = SkImageInfo.MakeN32Premul(256, 256, SkColorSpace.SRGB);
 using var surface = SkSurfaces.Raster(info)!;
@@ -78,7 +78,7 @@ More examples are in `samples/`:
 ## API shape
 
 - Types keep their Skia names. C++ namespaces map to C# namespaces: `skgpu::graphite` is
-  `NSkia.Gpu.Graphite`, `skottie` is `NSkia.Skottie`.
+  `Avalonia.NSkia.Gpu.Graphite`, `skottie` is `Avalonia.NSkia.Skottie`.
 - Methods, fields and enum members are PascalCase: `kFill_Style` becomes `SkPaint.Style.Fill`.
 - Accessor pairs become properties: `isAntiAlias`/`setAntiAlias` is `AntiAlias`. When a property
   name clashes with a nested type (`SkPaint::getStyle` and `SkPaint::Style`), the methods stay
@@ -137,7 +137,7 @@ More examples are in `samples/`:
 - SVG attributes (`SkSVGNode.Fill`, `FillOpacity`, ...) are nullable: null is unspecified, which
   inherits where the attribute inherits.
 - `GrGLInterface.Functions` has a setter per GL entry point that takes a C function pointer.
-- The raw thunks are public in `NSkia.Interop.Native`. They have no API compatibility promise.
+- The raw thunks are public in `Avalonia.NSkia.Interop.Native`. They have no API compatibility promise.
 
 ### Zero allocation
 

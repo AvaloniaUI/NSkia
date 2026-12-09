@@ -1,4 +1,4 @@
-namespace NSkia.Tests;
+namespace Avalonia.NSkia.Tests;
 
 /// <summary>
 /// Compares a rendered image with tests/goldens/&lt;name&gt;.png using a per-channel tolerance and a maximum

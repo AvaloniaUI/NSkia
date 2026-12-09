@@ -88,7 +88,7 @@ sealed record TPrim(CppPrimitiveKind Kind, string? Typedef, bool NeedsCast = fal
     };
 
     /// <summary>C# type used in the public API.</summary>
-    public string CsPublic => IsSkColor ? "global::NSkia.SkColor" : IsBool ? "bool" : CsRaw;
+    public string CsPublic => IsSkColor ? "global::Avalonia.NSkia.SkColor" : IsBool ? "bool" : CsRaw;
 
     public static bool IsSupportedKind(CppPrimitiveKind k) => k is CppPrimitiveKind.Bool or CppPrimitiveKind.Char or CppPrimitiveKind.SignedChar
         or CppPrimitiveKind.UnsignedChar or CppPrimitiveKind.Short or CppPrimitiveKind.UnsignedShort or CppPrimitiveKind.Int

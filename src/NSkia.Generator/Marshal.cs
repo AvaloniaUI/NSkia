@@ -110,11 +110,11 @@ sealed class ReturnPlan
 
 static class Marshal
 {
-    public const string Rt = "global::NSkia.Runtime";
+    public const string Rt = "global::Avalonia.NSkia.Runtime";
 
     static string CsStruct(ClassModel c) => c.CsFullName;
     public static string Twin(ClassModel c) => "nskia_" + c.CIdent;
-    public static string CsTwin(ClassModel c) => "global::NSkia.Interop." + c.CsName + "Twin";
+    public static string CsTwin(ClassModel c) => "global::Avalonia.NSkia.Interop." + c.CsName + "Twin";
 
     public static bool IsElementBlittable(TRef t) => t switch
     {
@@ -127,7 +127,7 @@ static class Marshal
     /// <summary>C# raw type of a blittable element (span elements, out pointers).</summary>
     public static string CsElem(TRef t) => t switch
     {
-        TPrim p => p.IsSkColor ? "global::NSkia.SkColor" : p.CsRaw,
+        TPrim p => p.IsSkColor ? "global::Avalonia.NSkia.SkColor" : p.CsRaw,
         TEnum e => e.Enum.CsFullName,
         TClass c => CsStruct(c.Class),
         _ => throw new UnsupportedException("not a blittable element " + t.Cpp),
@@ -1082,7 +1082,7 @@ static class Marshal
                     plan.RawRet = p.CsRaw;
                     plan.PubType = p.CsPublic;
                     plan.CsCall = call => $"var __r = {call};";
-                    plan.CsReturn = p.IsSkColor ? "new global::NSkia.SkColor(__r)" : "__r";
+                    plan.CsReturn = p.IsSkColor ? "new global::Avalonia.NSkia.SkColor(__r)" : "__r";
                 }
                 plan.IsCheapForProperty = true;
                 return plan;
