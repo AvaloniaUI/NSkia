@@ -151,7 +151,7 @@ elseif(_platform STREQUAL "apple")
   if(NSKIA_RID MATCHES "^osx-")
     # Thunks of macOS-only Skia code (the CoreText shaper, the CGL interface) are compiled under NSKIA_MACOS.
     target_compile_definitions(nskia PRIVATE NSKIA_MACOS=1)
-    list(APPEND _frameworks ApplicationServices OpenGL)
+    list(APPEND _frameworks ApplicationServices OpenGL AppKit)
     set_target_properties(nskia PROPERTIES INSTALL_NAME_DIR "@rpath")
   else()
     list(APPEND _frameworks UIKit)
