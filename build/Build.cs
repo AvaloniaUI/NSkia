@@ -14,7 +14,7 @@ using static Nuke.Common.Tools.DotNet.DotNetTasks;
 ///   ./build.sh GenerateBindings            run NSkia.Generator (C++ thunks, C#, coverage report)
 ///   ./build.sh Native [--rid <target>]     build the native library of a target, then check it
 ///   ./build.sh Test | TestHeadless         unit, raster and GPU tests
-///   ./build.sh Pack                        NSkia, NSkia.Native and the NSkia.Native.<target> packages
+///   ./build.sh Pack                        Avalonia.NSkia, Avalonia.NSkia.Native and the Avalonia.NSkia.Native.<target> packages
 /// </summary>
 partial class Build : NukeBuild
 {

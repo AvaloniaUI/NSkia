@@ -9,7 +9,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="NSkia" Version="$(NSkiaVersion)" />
+        <PackageReference Include="Avalonia.NSkia" Version="$(NSkiaVersion)" />
         <None Update="main.mjs" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
 

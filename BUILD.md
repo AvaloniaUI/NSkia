@@ -13,15 +13,15 @@ C# never calls a mangled C++ symbol. The same managed assembly serves every plat
 
 | Package | Content |
 |---|---|
-| `NSkia` | The managed bindings (`net8.0` and `net10.0`, strong-named, trimmable, NativeAOT-compatible). Depends on `NSkia.Native`. |
-| `NSkia.Native` | Depends on every `NSkia.Native.<target>` package. |
-| `NSkia.Native.linux-x64`, `.linux-arm64` | `libnskia.so`. Needs glibc 2.31 or newer and `libfontconfig.so.1`. |
-| `NSkia.Native.win-x64`, `.win-arm64` | `libnskia.dll`. |
-| `NSkia.Native.osx-x64`, `.osx-arm64` | `libnskia.dylib`. macOS 11 or newer. |
-| `NSkia.Native.android-arm64`, `.android-x64` | `libnskia.so`. API level 24 or newer. |
-| `NSkia.Native.ios`, `.tvos` | `libnskia.framework` for devices and simulators. iOS and tvOS 15 or newer. |
-| `NSkia.Native.maccatalyst` | `libnskia.framework` (zipped), arm64 and x64. Mac Catalyst 15 or newer. |
-| `NSkia.Native.browser-wasm` | Static libraries linked by the `wasm-tools` workload: Emscripten 3.1.56 for `net10.0`, 6.0.3 for `net11.0`. WebAssembly needs `net10.0` or later. |
+| `Avalonia.NSkia` | The managed bindings (`net8.0` and `net10.0`, strong-named, trimmable, NativeAOT-compatible). Depends on `Avalonia.NSkia.Native`. |
+| `Avalonia.NSkia.Native` | Depends on every `Avalonia.NSkia.Native.<target>` package. |
+| `Avalonia.NSkia.Native.linux-x64`, `.linux-arm64` | `libnskia.so`. Needs glibc 2.31 or newer and `libfontconfig.so.1`. |
+| `Avalonia.NSkia.Native.win-x64`, `.win-arm64` | `libnskia.dll`. |
+| `Avalonia.NSkia.Native.osx-x64`, `.osx-arm64` | `libnskia.dylib`. macOS 11 or newer. |
+| `Avalonia.NSkia.Native.android-arm64`, `.android-x64` | `libnskia.so`. API level 24 or newer. |
+| `Avalonia.NSkia.Native.ios`, `.tvos` | `libnskia.framework` for devices and simulators. iOS and tvOS 15 or newer. |
+| `Avalonia.NSkia.Native.maccatalyst` | `libnskia.framework` (zipped), arm64 and x64. Mac Catalyst 15 or newer. |
+| `Avalonia.NSkia.Native.browser-wasm` | Static libraries linked by the `wasm-tools` workload: Emscripten 3.1.56 for `net10.0`, 6.0.3 for `net11.0`. WebAssembly needs `net10.0` or later. |
 
 Each native package has a README with the Skia commit and build, and `THIRD-PARTY-NOTICES.txt` with the
 licenses of Skia and its dependencies.

@@ -33,7 +33,7 @@ partial class Build
 
     AbsolutePath PackagesDirectory => ArtifactsDirectory / "packages";
 
-    /// <summary>The native packages (NSkia.Native.&lt;id&gt;), the native targets each one carries, and its description.</summary>
+    /// <summary>The native packages (Avalonia.NSkia.Native.&lt;id&gt;), the native targets each one carries, and its description.</summary>
     static readonly (string Id, string[] Targets, string Description)[] NativePackages =
     [
         ("linux-x64", ["linux-x64"], "libnskia.so for linux-x64 (glibc 2.31 or newer, needs libfontconfig.so.1)."),
@@ -51,10 +51,11 @@ partial class Build
             "Static libraries for browser-wasm on .NET 10 and .NET 11 (needs the wasm-tools workload)."),
     ];
 
-    const string NativeMetaPackage = "NSkia.Native";
+    const string ManagedPackage = "Avalonia.NSkia";
+    const string NativeMetaPackage = "Avalonia.NSkia.Native";
 
     Target Pack => _ => _
-        .Description("Build NSkia, NSkia.Native and the NSkia.Native.<target> packages (version <lock major>.<lock minor>.<revision>) from native/out/<target>/ into artifacts/packages")
+        .Description("Build Avalonia.NSkia, Avalonia.NSkia.Native and the Avalonia.NSkia.Native.<target> packages (version <lock major>.<lock minor>.<revision>) from native/out/<target>/ into artifacts/packages")
         .Executes(() =>
         {
             var lockFile = SkiaFetcher.ReadLock(RootDirectory);
@@ -84,14 +85,14 @@ partial class Build
                     foreach (var (source, path) in NativePackageFiles(target))
                         AddFile(builder, source, path);
                 if (id == "browser-wasm")
-                    AddFile(builder, RootDirectory / "native" / "packaging" / "NSkia.Native.browser-wasm.targets", "buildTransitive/NSkia.Native.browser-wasm.targets");
+                    AddFile(builder, RootDirectory / "native" / "packaging" / "NSkia.Native.browser-wasm.targets", $"buildTransitive/{packageId}.targets");
                 if (id.StartsWith("android-", StringComparison.Ordinal))
                     AddFile(builder, RootDirectory / "native" / "packaging" / "NSkia.Native.android.targets", $"buildTransitive/{packageId}.targets");
                 AddFile(builder, WriteNotices(staging / packageId, targets), "THIRD-PARTY-NOTICES.txt");
                 AddReadme(builder, staging / packageId, $"""
                     # {packageId}
 
-                    {description} NSkia references it through `{NativeMetaPackage}`.
+                    {description} {ManagedPackage} references it through `{NativeMetaPackage}`.
 
                     {OriginTable(lockFile, commit)}
 
@@ -112,7 +113,7 @@ partial class Build
                 """);
             SavePackage(meta);
 
-            foreach (var package in packed.Append(NativeMetaPackage).Append("NSkia"))
+            foreach (var package in packed.Append(NativeMetaPackage).Append(ManagedPackage))
                 ((AbsolutePath)Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) / ".nuget" / "packages" / package.ToLowerInvariant() / version.ToNormalizedString()).DeleteDirectory();
             DotNetPack(s => s
                 .SetProject(RootDirectory / "src" / "NSkia" / "NSkia.csproj")

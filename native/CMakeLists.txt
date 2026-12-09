@@ -177,6 +177,5 @@ elseif(_platform STREQUAL "windows")
     /DELAYLOAD:d3d12.dll /DELAYLOAD:dxgi.dll /DELAYLOAD:D3DCOMPILER_47.dll)
   target_link_libraries(nskia PRIVATE ${NSKIA_SKIA_LIBS}
     user32 gdi32 ole32 oleaut32 shell32 advapi32 usp10 dwrite d3d12 dxgi d3dcompiler opengl32 fontsub delayimp)
-  # libnskia.dll: Windows file names ignore case, so nskia.dll would be the managed NSkia.dll.
   set_target_properties(nskia PROPERTIES PREFIX "" OUTPUT_NAME libnskia)
 endif()
